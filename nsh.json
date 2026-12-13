@@ -1,0 +1,36 @@
+{
+  "name": "Creeper",
+  "id": "com.example.creeper",
+  "version": "0.1.0",
+  "build": 1,
+  "appearance": "system",
+  "theme": "theme.json",
+  "window": {
+    "title": "Creeper",
+    "defaultSize": {
+      "width": 1160,
+      "height": 800
+    },
+    "defaultPosition": "center",
+    "titleBar": {
+      "style": "default"
+    }
+  },
+  "capabilities": {
+    "homeDir": true,
+    "fs": {
+      "read": [
+        "/"
+      ],
+      "write": [
+        "${homeDir}/Library/Application Support/SJMCL/minecraft/versions"
+      ]
+    },
+    "process": {
+      "execute": [
+        "java",
+        "sysctl"
+      ]
+    }
+  }
+}

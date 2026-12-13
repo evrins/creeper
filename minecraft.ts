@@ -1,0 +1,551 @@
+// Reuses the game files an existing SJMCL installation already downloaded:
+// versions/<instance> is the instance's game directory, and libraries,
+// assets and extracted natives sit beside versions/. Only offline accounts
+// are made; nothing is downloaded and the instance is never written to.
+import { createHash, randomUUID } from "crypto";
+import fs from "fs/promises";
+import os from "os";
+import process from "process";
+
+/** Where SJMCL keeps its launcher data. Its "minecraft" folder is the game root. */
+export const SJMCL_ROOT = `${os.homedir()}/Library/Application Support/SJMCL`;
+export const MINECRAFT_ROOT = `${SJMCL_ROOT}/minecraft`;
+
+export interface Rule {
+  action: string;
+  os?: { name?: string; arch?: string; version?: string };
+  features?: Record<string, boolean>;
+}
+
+export interface ArgumentItem {
+  value?: string | string[];
+  rules?: Rule[];
+}
+
+export type Argument = string | ArgumentItem;
+
+export interface Library {
+  name: string;
+  downloads?: { artifact?: { path?: string; url?: string } };
+  rules?: Rule[];
+  natives?: Record<string, string>;
+}
+
+export interface AssetIndex {
+  id?: string;
+}
+
+export interface VersionJson {
+  id: string;
+  type?: string;
+  mainClass: string;
+  jar?: string;
+  assets?: string;
+  assetIndex?: AssetIndex | string;
+  javaVersion?: { majorVersion?: number };
+  libraries: Library[];
+  arguments?: { game: Argument[]; jvm: Argument[] };
+  minecraftArguments?: string;
+  patches?: { id: string; version?: string }[];
+}
+
+interface SjmclConfig {
+  name?: string;
+  version?: string;
+  playTime?: number;
+  modLoader?: { loaderType?: string; version?: string };
+}
+
+export interface Player {
+  name: string;
+  uuid: string;
+}
+
+export interface Instance {
+  /** The game root whose `versions/` holds this instance. */
+  root: string;
+  folder: string;
+  name: string;
+  path: string;
+  config: VersionJson;
+  configPath: string;
+  gameVersion: string;
+  loader: string;
+  javaMajor: number;
+  mods: number;
+  playTimeMs: number;
+  players: Player[];
+  jars: string[];
+  clientJar: string;
+  nativesPath: string | null;
+  classpath: string;
+  assetsIndex: string;
+}
+
+const OS_NAME = process.platform === "macos" ? "osx" : process.platform;
+
+function inDirectory(path: string, name: string): string {
+  return path.endsWith("/") ? `${path}${name}` : `${path}/${name}`;
+}
+
+function readJson(path: string): Promise<unknown> {
+  return fs.readFile(path, "utf8").then((text) => JSON.parse(text) as unknown);
+}
+
+function isVersionJson(value: unknown): value is VersionJson {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.mainClass === "string" &&
+    Array.isArray(record.libraries) &&
+    (record.arguments !== undefined || typeof record.minecraftArguments === "string")
+  );
+}
+
+function osMatches(rule: Rule): boolean {
+  const os = rule.os;
+  if (!os) return true;
+  if (os.name && os.name !== OS_NAME) return false;
+  if (os.arch) {
+    const arch = process.arch;
+    if (os.arch === "arm64" ? arch !== "aarch64" : arch !== os.arch) return false;
+  }
+  return true;
+}
+
+function featuresMatch(rule: Rule, features: Record<string, boolean>): boolean {
+  if (!rule.features) return true;
+  for (const [name, wanted] of Object.entries(rule.features)) {
+    if ((features[name] ?? false) !== wanted) return false;
+  }
+  return true;
+}
+
+function ruleMatches(rule: Rule, features: Record<string, boolean>): boolean {
+  return osMatches(rule) && featuresMatch(rule, features);
+}
+
+function allowed(rules: Rule[] | undefined, features: Record<string, boolean>): boolean {
+  if (!rules || rules.length === 0) return true;
+  let hasMatched = false;
+  let allow = false;
+  for (const rule of rules) {
+    if (!ruleMatches(rule, features)) continue;
+    hasMatched = true;
+    allow = String(rule.action).toLowerCase() === "allow";
+  }
+  return hasMatched ? allow : false;
+}
+
+/** The rules the launcher asks of its own arguments: no demo, no quick play. */
+const FEATURES: Record<string, boolean> = {
+  is_demo_user: false,
+  has_custom_resolution: false,
+  has_quick_plays_support: false,
+  is_quick_play_singleplayer: false,
+  is_quick_play_multiplayer: false,
+  is_quick_play_realms: false,
+};
+
+function artifactPath(library: Library): string | null {
+  const recorded = library.downloads?.artifact?.path;
+  if (recorded) return recorded;
+  // A library without a recorded download: derive Maven's path from its
+  // name (group:artifact:version[:classifier][@extension]).
+  const parts = library.name.split("@");
+  const extension = parts[1] ?? "jar";
+  const segments = parts[0].split(":");
+  if (segments.length < 3) return null;
+  const [group, artifactId, version, ...rest] = segments;
+  const classifier = rest.length > 0 ? `-${rest.join("-")}` : "";
+  return `${group.replaceAll(".", "/")}/${artifactId}/${version}/${artifactId}-${version}${classifier}.${extension}`;
+}
+
+function platformDir(): string {
+  const platform =
+    process.platform === "macos" ? "macos" : process.platform === "windows" ? "windows" : "linux";
+  return `natives-${platform}-${process.arch}`;
+}
+
+function nativeCandidates(instancePath: string): string[] {
+  return [instanceDir(instancePath, platformDir())];
+}
+
+function instanceDir(versionPath: string, name: string): string {
+  return inDirectory(versionPath, name);
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    return await fs.exists(path);
+  } catch {
+    return false;
+  }
+}
+
+async function firstExisting(paths: string[]): Promise<string | null> {
+  for (const path of paths) {
+    if (await exists(path)) return path;
+  }
+  return null;
+}
+
+function parseAssetIndex(value: VersionJson["assetIndex"]): string | null {
+  if (typeof value === "string") return value;
+  if (value && typeof value.id === "string") return value.id;
+  return null;
+}
+
+function parseUsercache(value: unknown): Player[] {
+  if (!Array.isArray(value)) return [];
+  const players: Player[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) continue;
+    const record = item as Record<string, unknown>;
+    if (typeof record.name === "string" && typeof record.uuid === "string") {
+      players.push({ name: record.name, uuid: record.uuid });
+    }
+  }
+  return players;
+}
+
+async function readPlayers(instancePath: string): Promise<Player[]> {
+  try {
+    return parseUsercache(await readJson(instanceDir(instancePath, "usercache.json")));
+  } catch {
+    return [];
+  }
+}
+
+async function readMods(instancePath: string): Promise<number> {
+  try {
+    const entries = await fs.readdir(instanceDir(instancePath, "mods"));
+    return entries.filter((name) => name.endsWith(".jar")).length;
+  } catch {
+    return 0;
+  }
+}
+
+async function readSjmclConfig(instancePath: string): Promise<SjmclConfig | null> {
+  try {
+    const value = await readJson(instanceDir(instancePath, "sjmclcfg.json"));
+    return typeof value === "object" && value !== null ? (value as SjmclConfig) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readVersion(instancePath: string, folder: string): Promise<{ config: VersionJson; configPath: string } | null> {
+  let names: string[];
+  try {
+    names = (await fs.readdir(instancePath)).filter((name) => name.endsWith(".json"));
+  } catch {
+    return null;
+  }
+  const preferred = `${folder}.json`;
+  names.sort((a, b) => (a === preferred ? -1 : b === preferred ? 1 : a.localeCompare(b)));
+  for (const name of names) {
+    const configPath = instanceDir(instancePath, name);
+    try {
+      const value = await readJson(configPath);
+      if (isVersionJson(value)) return { config: value, configPath };
+    } catch {
+      // Not the version manifest: instance data also holds JSON files.
+    }
+  }
+  return null;
+}
+
+function loaderLabel(config: VersionJson, settings: SjmclConfig | null): string {
+  const loaderType = settings?.modLoader?.loaderType;
+  const loaderVersion = settings?.modLoader?.version;
+  if (loaderType) {
+    return `${loaderType}${loaderVersion ? ` ${loaderVersion}` : ""}`;
+  }
+  const patch = config.patches?.find((entry) => !["game", "vanilla"].includes(entry.id));
+  return patch ? `${patch.id}${patch.version ? ` ${patch.version}` : ""}` : "原版";
+}
+
+function gameVersion(config: VersionJson, settings: SjmclConfig | null): string {
+  if (settings?.version) return settings.version;
+  const game = config.patches?.find((entry) => entry.id === "game");
+  return game?.version ?? config.id;
+}
+
+async function readInstance(folder: string, root: string): Promise<Instance | null> {
+  const instancePath = inDirectory(inDirectory(root, "versions"), folder);
+  const version = await readVersion(instancePath, folder);
+  if (!version) return null;
+  const { config, configPath } = version;
+  const [settings, mods, players] = await Promise.all([
+    readSjmclConfig(instancePath),
+    readMods(instancePath),
+    readPlayers(instancePath),
+  ]);
+  const librariesDir = `${root}/libraries`;
+  const classpath: string[] = [];
+  const seen = new Set<string>();
+  for (const library of config.libraries) {
+    if (!allowed(library.rules, FEATURES)) continue;
+    const relative = artifactPath(library);
+    if (!relative) continue;
+    const absolute = inDirectory(librariesDir, relative);
+    if (seen.has(absolute)) continue;
+    seen.add(absolute);
+    classpath.push(absolute);
+  }
+  const jarName = config.jar ? `${config.jar}.jar` : `${config.id}.jar`;
+  const clientJar = inDirectory(instancePath, jarName);
+  const assetsIndex = parseAssetIndex(config.assetIndex) ?? config.assets ?? "legacy";
+  const nativesPath = await firstExisting(nativeCandidates(instancePath));
+  return {
+    root,
+    folder,
+    name: settings?.name ?? folder,
+    path: instancePath,
+    config,
+    configPath,
+    gameVersion: gameVersion(config, settings),
+    loader: loaderLabel(config, settings),
+    javaMajor: config.javaVersion?.majorVersion ?? 17,
+    mods,
+    playTimeMs: settings?.playTime ?? 0,
+    players,
+    jars: classpath,
+    clientJar,
+    nativesPath,
+    classpath: [...classpath, clientJar].join(":"),
+    assetsIndex,
+  };
+}
+
+/** The default game root: the SJMCL installation's own `minecraft` folder. */
+export const DEFAULT_GAME_ROOT = MINECRAFT_ROOT;
+
+/** A directory as the settings keep it: trimmed, without a trailing slash. */
+export function normalizeGameDir(path: string): string {
+  const trimmed = path.trim();
+  return trimmed.length > 1 && trimmed.endsWith("/") ? trimmed.slice(0, -1) : trimmed;
+}
+
+/** Whether `path` is a game root: a directory holding a readable `versions/`. */
+export async function isGameRoot(path: string): Promise<boolean> {
+  try {
+    await fs.readdir(inDirectory(path, "versions"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Instances from every game root's `versions/`, most played first. A root
+ * without a readable `versions/` contributes nothing instead of failing.
+ */
+export async function discoverInstances(roots: string[] = [DEFAULT_GAME_ROOT]): Promise<Instance[]> {
+  const unique = [...new Set(roots.map(normalizeGameDir).filter((root) => root !== ""))];
+  const perRoot = await Promise.all(
+    unique.map(async (root) => {
+      try {
+        const folders = await fs.readdir(inDirectory(root, "versions"));
+        const found = await Promise.all(
+          folders
+            .filter((folder) => !folder.startsWith("."))
+            .map((folder) => readInstance(folder, root).catch(() => null)),
+        );
+        return found.filter((instance): instance is Instance => instance !== null);
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return perRoot
+    .flat()
+    .sort((a, b) => b.playTimeMs - a.playTimeMs || a.name.localeCompare(b.name));
+}
+
+export function formatPlayTime(ms: number): string {
+  if (ms <= 0) return "未游玩";
+  const hours = Math.floor(ms / 3_600_000);
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (hours > 0) return `${hours} 小时`;
+  return `${minutes} 分钟`;
+}
+
+/** The smallest heap Java is given, and the step the setting moves by. */
+export const MIN_HEAP_MB = 1024;
+export const HEAP_STEP_MB = 512;
+
+const FALLBACK_HEAP_MB = 4096;
+const DEFAULT_HEAP_CAP_MB = 8192;
+const MAX_HEAP_MB = 16384;
+const SYSTEM_RESERVE_MB = 2048;
+
+/**
+ * The heap a fresh install starts with: half this machine's memory in whole
+ * GB, at least 1 GB and at most 8 GB (more only lengthens the game's pauses
+ * and starves the system).
+ */
+export function defaultHeapMb(totalMb: number | null): number {
+  if (totalMb === null) return FALLBACK_HEAP_MB;
+  const half = Math.floor(totalMb / 2 / 1024) * 1024;
+  return Math.min(DEFAULT_HEAP_CAP_MB, Math.max(MIN_HEAP_MB, half));
+}
+
+/** The most this machine can spare: all but 2 GB, in steps, up to 16 GB. */
+export function heapMaxMb(totalMb: number | null): number {
+  if (totalMb === null) return MAX_HEAP_MB;
+  const room = Math.floor((totalMb - SYSTEM_RESERVE_MB) / HEAP_STEP_MB) * HEAP_STEP_MB;
+  return Math.min(MAX_HEAP_MB, Math.max(MIN_HEAP_MB, room));
+}
+
+/** A heap size held to this machine's range and the setting's step. */
+export function clampHeapMb(mb: number, totalMb: number | null): number {
+  const snapped = Number.isFinite(mb) ? Math.round(mb / HEAP_STEP_MB) * HEAP_STEP_MB : MIN_HEAP_MB;
+  return Math.min(heapMaxMb(totalMb), Math.max(MIN_HEAP_MB, snapped));
+}
+
+/** "8 GB", "6.5 GB", or "768 MB". */
+export function formatMemoryMb(mb: number): string {
+  if (mb < 1024) return `${Math.round(mb)} MB`;
+  const gb = mb / 1024;
+  return Number.isInteger(gb) ? `${gb} GB` : `${gb.toFixed(1)} GB`;
+}
+
+/** This machine's total memory in MB; `null` where it cannot be read. */
+export async function systemMemoryMb(): Promise<number | null> {
+  // The launcher only serves SJMCL's macOS installation, whose sysctl knows.
+  if (process.platform !== "macos") return null;
+  try {
+    const { stdout } = await process.run("sysctl", ["-n", "hw.memsize"]);
+    const bytes = Number.parseInt(stdout.trim(), 10);
+    return Number.isSafeInteger(bytes) && bytes > 0 ? Math.round(bytes / 1024 / 1024) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function offlineUuid(name: string): string {
+  try {
+    const digest = createHash("md5").update(`OfflinePlayer:${name}`).digest();
+    const bytes = new Uint8Array(digest.length);
+    bytes.set(digest);
+    // UUID version 3 (name based, MD5), the RFC 4122 variant.
+    bytes[6] = (bytes[6] & 0x0f) | 0x30;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  } catch {
+    // The runtime's MD5 is unavailable: a stable UUID is still better than none.
+    return randomUUID();
+  }
+}
+
+/** The name's existing offline profile, or the standard offline UUID. */
+export async function playerUuid(instance: Instance, name: string): Promise<string> {
+  const players = await readPlayers(instance.path);
+  const exact = players.find((player) => player.name === name);
+  if (exact) return exact.uuid;
+  const lower = players.find((player) => player.name.toLowerCase() === name.toLowerCase());
+  if (lower) return lower.uuid;
+  return offlineUuid(name);
+}
+
+export interface LaunchOptions {
+  username: string;
+  uuid: string;
+  /** The heap Java gets, calculated by the settings from this machine's memory. */
+  memoryMb: number;
+}
+
+const PLACEHOLDERS = /\$\{([^}]+)\}/g;
+
+function replace(text: string, values: Record<string, string>): string {
+  return text.replace(PLACEHOLDERS, (_, key: string) => values[key] ?? "");
+}
+
+function argumentsOf(items: Argument[] | undefined): string[] {
+  if (!items) return [];
+  const result: string[] = [];
+  for (const item of items) {
+    if (typeof item === "string") {
+      result.push(item);
+      continue;
+    }
+    if (!allowed(item.rules, FEATURES)) continue;
+    const value = item.value;
+    if (Array.isArray(value)) result.push(...value);
+    else if (typeof value === "string") result.push(value);
+  }
+  return result;
+}
+
+/** Java's argv for launching this instance offline; there is no shell. */
+export function planLaunch(instance: Instance, options: LaunchOptions): string[] {
+  const { config } = instance;
+  if (!config.mainClass) throw new Error("版本清单缺少 mainClass");
+  if (!config.arguments) throw new Error("旧版 version JSON 暂不支持");
+  if (!instance.nativesPath) throw new Error("缺少已解压的 natives 目录");
+  const memory = Math.max(MIN_HEAP_MB, Math.round(options.memoryMb));
+
+  const values: Record<string, string> = {
+    auth_player_name: options.username,
+    auth_uuid: options.uuid,
+    auth_access_token: "0",
+    auth_xuid: "",
+    clientid: "",
+    user_type: "legacy",
+    user_properties: "{}",
+    version_name: instance.folder,
+    version_type: config.type ?? "release",
+    game_directory: instance.path,
+    assets_root: `${instance.root}/assets`,
+    game_assets: `${instance.root}/assets/virtual/legacy`,
+    assets_index_name: instance.assetsIndex,
+    natives_directory: instance.nativesPath,
+    launcher_name: "Creeper",
+    launcher_version: "0.1.0",
+    classpath: instance.classpath,
+    classpath_separator: ":",
+    library_directory: `${instance.root}/libraries`,
+    resolution_width: "1280",
+    resolution_height: "720",
+    quickPlayPath: "",
+    quickPlaySingleplayer: "",
+    quickPlayMultiplayer: "",
+    quickPlayRealms: "",
+    primary_jar_name: instance.clientJar,
+    demo: "false",
+  };
+
+  const jvm = argumentsOf(config.arguments.jvm).map((argument) => replace(argument, values));
+  const game = argumentsOf(config.arguments.game).map((argument) => replace(argument, values));
+
+  return [`-Xms512m`, `-Xmx${memory}m`, "-Dfile.encoding=UTF-8", ...jvm, config.mainClass, ...game];
+}
+
+/** Missing files that would make the launch fail early, as paths. */
+export async function validateInstance(instance: Instance): Promise<string[]> {
+  if (!instance.nativesPath) {
+    return [`natives（${inDirectory(instance.path, platformDir())}）`];
+  }
+  const checks: { label: string; path: string; needed: boolean }[] = [
+    { label: "version JSON", path: instance.configPath, needed: true },
+    { label: "client jar", path: instance.clientJar, needed: true },
+    { label: "natives", path: instance.nativesPath, needed: true },
+    {
+      label: `assets index ${instance.assetsIndex}`,
+      path: `${instance.root}/assets/indexes/${instance.assetsIndex}.json`,
+      needed: true,
+    },
+  ];
+  const libraries = instance.jars.map((jar) => ({
+    label: jar.slice(jar.lastIndexOf("/") + 1),
+    path: jar,
+    needed: true,
+  }));
+  const results = await Promise.all(
+    [...checks, ...libraries].map(async (check) => ({ ...check, exists: await exists(check.path) })),
+  );
+  return results.filter((check) => check.needed && !check.exists).map((check) => check.path);
+}
