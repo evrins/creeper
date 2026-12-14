@@ -6,6 +6,7 @@ import fs from "fs/promises";
 import os from "os";
 import { deflateRawSync } from "zlib";
 import {
+  addPlayTime,
   clampHeapMb,
   DEFAULT_GAME_ROOT,
   DEFAULT_WINDOW,
@@ -17,6 +18,7 @@ import {
   planLaunch,
   systemMemoryMb,
   validateInstance,
+  type Instance,
 } from "./minecraft";
 import { readModJar } from "./mod-jar";
 import { latestVersions, pickProjectVersion, type ModrinthVersion } from "./modrinth";
@@ -649,6 +651,39 @@ test("renames an instance's folder and metadata", async () => {
       versionPath: after,
       playTime: 123,
     });
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("records a launch's play time in the instance's launcher metadata", async () => {
+  const root = `${os.homedir()}/.creeper-test-playtime-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const instancePath = `${root}/versions/Playtime`;
+  const settingsPath = `${instancePath}/sjmclcfg.json`;
+  await fs.mkdir(instancePath, { recursive: true });
+  await fs.writeFile(
+    settingsPath,
+    JSON.stringify({ name: "Playtime", version: "1.21.4", playTime: 123, modLoader: { loaderType: "fabric" } }),
+  );
+  try {
+    const instance = { path: instancePath, playTimeMs: 123_000 } as Instance;
+    // SJMCL counts seconds: 90.5 s elapsed adds 90.
+    expect(await addPlayTime(instance, 90_500)).toBe(213_000);
+    expect(JSON.parse(await fs.readFile(settingsPath, "utf8"))).toEqual({
+      name: "Playtime",
+      version: "1.21.4",
+      playTime: 213,
+      modLoader: { loaderType: "fabric" },
+    });
+    // A launch under a second changes nothing.
+    const before = await fs.readFile(settingsPath, "utf8");
+    expect(await addPlayTime(instance, 999)).toBe(213_000);
+    expect(await fs.readFile(settingsPath, "utf8")).toBe(before);
+    // An instance without launcher metadata gets its play time alone.
+    const barePath = `${root}/versions/Bare`;
+    await fs.mkdir(barePath, { recursive: true });
+    expect(await addPlayTime({ path: barePath, playTimeMs: 0 } as Instance, 5_000)).toBe(5_000);
+    expect(JSON.parse(await fs.readFile(`${barePath}/sjmclcfg.json`, "utf8"))).toEqual({ playTime: 5 });
   } finally {
     await removeTree(root);
   }

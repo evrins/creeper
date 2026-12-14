@@ -1,8 +1,8 @@
 // Reads the instance files a launcher keeps: versions/<instance> is the
 // instance's game directory, and libraries, assets and extracted natives sit
 // beside versions/. Installs another version under versions/ (install.ts),
-// edits an instance's mods folder and deletes instances; otherwise nothing is
-// written.
+// edits an instance's mods folder, records its play time and deletes
+// instances; otherwise nothing is written.
 import { createHash, randomUUID } from "crypto";
 import fs from "fs/promises";
 import os from "os";
@@ -73,6 +73,7 @@ export interface VersionJson {
 interface SjmclConfig {
   name?: string;
   version?: string;
+  /** SJMCL counts elapsed seconds here, despite the field once naming milliseconds. */
   playTime?: number;
   modLoader?: { loaderType?: string; version?: string };
 }
@@ -351,7 +352,7 @@ async function readInstance(folder: string, root: string): Promise<Instance | nu
     loader: loaderLabel(config, settings),
     javaMajor: config.javaVersion?.majorVersion ?? 17,
     mods,
-    playTimeMs: settings?.playTime ?? 0,
+    playTimeMs: Math.max(0, settings?.playTime ?? 0) * 1000,
     players,
     modpack,
     jars: classpath,
@@ -503,9 +504,12 @@ export async function discoverInstances(roots: string[] = [DEFAULT_GAME_ROOT]): 
       }
     }),
   );
-  return perRoot
-    .flat()
-    .sort((a, b) => b.playTimeMs - a.playTimeMs || a.name.localeCompare(b.name));
+  return perRoot.flat().sort(compareInstances);
+}
+
+/** Instances as the sidebar lists them: most played first, then by name. */
+export function compareInstances(a: Instance, b: Instance): number {
+  return b.playTimeMs - a.playTimeMs || a.name.localeCompare(b.name);
 }
 
 /** A mod file in an instance's `mods/` folder, enabled when it ends in `.jar`. */
@@ -682,11 +686,39 @@ export function formatModSize(bytes: number): string {
 }
 
 export function formatPlayTime(ms: number): string {
-  if (ms <= 0) return "未游玩";
-  const hours = Math.floor(ms / 3_600_000);
-  const minutes = Math.max(1, Math.round(ms / 60_000));
-  if (hours > 0) return `${hours} 小时`;
-  return `${minutes} 分钟`;
+  if (!(ms > 0)) return "未游玩";
+  const total = Math.max(1, Math.round(ms / 60_000));
+  const hours = Math.floor(total / 60);
+  if (hours === 0) return `${total} 分钟`;
+  const minutes = total % 60;
+  return minutes === 0 ? `${hours} 小时` : `${hours} 小时 ${minutes} 分钟`;
+}
+
+/**
+ * Adds a launch's duration to the play time SJMCL keeps in the instance's
+ * `sjmclcfg.json`, in whole seconds as SJMCL counts it, and returns the total
+ * now recorded, in milliseconds. A launch under a second adds nothing.
+ */
+export async function addPlayTime(instance: Instance, elapsedMs: number): Promise<number> {
+  const settingsPath = instanceDir(instance.path, "sjmclcfg.json");
+  let settings: Record<string, unknown> = {};
+  try {
+    const value = await readJson(settingsPath);
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+      settings = value as Record<string, unknown>;
+    }
+  } catch {
+    // An instance without launcher metadata gets its play time alone.
+  }
+  const previous =
+    typeof settings.playTime === "number" && Number.isFinite(settings.playTime)
+      ? Math.max(0, settings.playTime)
+      : Math.max(0, Math.floor(instance.playTimeMs / 1000));
+  const seconds = Math.floor(elapsedMs / 1000);
+  if (!(seconds > 0)) return previous * 1000;
+  const playTime = previous + seconds;
+  await fs.writeFile(settingsPath, JSON.stringify({ ...settings, playTime }));
+  return playTime * 1000;
 }
 
 /** The smallest heap Java is given, and the step the setting moves by. */

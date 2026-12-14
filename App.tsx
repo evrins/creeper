@@ -12,7 +12,9 @@ import {
 } from "./accounts";
 import { completeDeviceCode, refreshMicrosoft, startDeviceCode, type MicrosoftSession } from "./auth";
 import {
+  addPlayTime,
   clampHeapMb,
+  compareInstances,
   DEFAULT_GAME_ROOT,
   DEFAULT_WINDOW,
   defaultHeapMb,
@@ -422,6 +424,7 @@ function App() {
       const args = planLaunch(game, { account: launchAccount, memoryMb: memory(), window: window() });
       push(`已找到 ${game.jars.length} 个库文件和客户端 jar`);
       push("启动 Java 进程…");
+      const startedAt = Date.now();
       const running = process.spawn("java", args, { lines: true, cwd: game.path });
       child = running;
       status.set("running");
@@ -431,6 +434,23 @@ function App() {
         child = null;
         status.set("exited");
         push(result.code == null ? "游戏进程已退出" : `游戏进程已退出（代码 ${result.code}）`);
+        void (async () => {
+          try {
+            const playTimeMs = await addPlayTime(game, Date.now() - startedAt);
+            const data = bootData();
+            if (!data) return;
+            const shown = data.instances[selected()]?.path;
+            const sorted = data.instances
+              .map((entry) => (entry.path === game.path ? { ...entry, playTimeMs } : entry))
+              .sort(compareInstances);
+            boot.mutate({ ...data, instances: sorted });
+            // The list reorders by play time; keep the instance the user sees.
+            const index = sorted.findIndex((entry) => entry.path === shown);
+            if (index >= 0) selected.set(index);
+          } catch (problem) {
+            push(`保存游玩时长失败：${message(problem)}`);
+          }
+        })();
       });
     } catch (problem) {
       status.set("failed");
