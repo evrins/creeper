@@ -953,6 +953,7 @@ test("creates a game instance from a modpack", async () => {
       loaderType: "fabric",
       version: "0.16.9",
     });
+    expect(JSON.parse(await fs.readFile(`${instance}/creeper-modpack.json`, "utf8")).projectId).toBe("adventure");
     const discovered = await discoverInstances([root]);
     expect(discovered.map((entry) => entry.folder)).toEqual(["My Adventure"]);
     expect(discovered[0].gameVersion).toBe("1.21.4");
@@ -1096,6 +1097,188 @@ test("installs a world archive and a modpack's files and overrides", async () =>
     await screen.press("id:discover-install:terralith");
     await screen.waitUntil(() => screen.texts().some((text) => text.startsWith("已将 Terralith")));
     expect(await fs.readFile(`${instance}/mods/Terralith.jar`)).toEqual(worldMod);
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("updates an installed modpack and removes the files it no longer carries", async () => {
+  const root = await discoverFixture();
+  const instance = `${root}/versions/Discover Test`;
+  const oldMod = new Uint8Array([1, 1, 1]);
+  const shared = new Uint8Array([2, 2, 2]);
+  const updatedShared = new Uint8Array([3, 3, 3]);
+  const newMod = new Uint8Array([4, 4, 4]);
+  const pack = (number: string, files: { path: string; bytes: Uint8Array }[], override: string) =>
+    zipArchive([
+      {
+        name: "modrinth.index.json",
+        data: new TextEncoder().encode(
+          JSON.stringify({
+            formatVersion: 1,
+            game: "minecraft",
+            versionId: number,
+            name: "Adventure",
+            dependencies: { minecraft: "1.21.4", "fabric-loader": "0.16.9" },
+            files: files.map((file) => ({
+              path: file.path,
+              hashes: {},
+              env: { client: "required" },
+              downloads: [dataUrl(file.bytes)],
+              fileSize: file.bytes.length,
+            })),
+          }),
+        ),
+      },
+      { name: `overrides/${override}`, data: new TextEncoder().encode(number) },
+    ]);
+  const first = pack(
+    "1.0",
+    [
+      { path: "mods/old.jar", bytes: oldMod },
+      { path: "mods/shared.jar", bytes: shared },
+    ],
+    "config/old.toml",
+  );
+  const second = pack(
+    "2.0",
+    [
+      { path: "mods/new.jar", bytes: newMod },
+      { path: "mods/shared.jar", bytes: updatedShared },
+    ],
+    "config/new.toml",
+  );
+  const version = (id: string, filename: string, number: string, bytes: Uint8Array, published: string) => ({
+    id,
+    name: filename,
+    version_number: number,
+    version_type: "release",
+    game_versions: ["1.21.4"],
+    loaders: ["fabric"],
+    date_published: published,
+    files: [{ url: dataUrl(bytes), filename, primary: true, size: bytes.length, hashes: {} }],
+    dependencies: [],
+  });
+  const v1 = version("v1", "Adventure-1.mrpack", "1.0", first, "2025-01-01T00:00:00Z");
+  const v2 = version("v2", "Adventure-2.mrpack", "2.0", second, "2025-02-01T00:00:00Z");
+  let versionCalls = 0;
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": {
+          body: { hits: [hit("adventure", "adventure", "Adventure")], total_hits: 1 },
+        },
+        "GET https://api.modrinth.com/v2/project/adventure/version": () => {
+          versionCalls++;
+          return { body: versionCalls === 1 ? [v1] : [v2, v1] };
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.waitFor("text:Adventure");
+    screen.onDialog(() => "安装");
+    await screen.press("id:discover-install:adventure");
+    await screen.waitFor("id:discover-notice");
+    expect(await fs.readFile(`${instance}/mods/old.jar`)).toEqual(oldMod);
+    expect(JSON.parse(await fs.readFile(`${instance}/creeper-modpack.json`, "utf8")).versionId).toBe("v1");
+
+    await screen.waitFor("id:discover-update:adventure");
+    screen.onDialog((dialog) => (dialog.title === "更新整合包" ? "更新" : "取消"));
+    await screen.press("id:discover-update:adventure");
+    await screen.waitUntil(() => screen.texts().some((text) => text.includes("更新到 2.0")));
+    expect(await fs.exists(`${instance}/mods/old.jar`)).toBe(false);
+    expect(await fs.exists(`${instance}/config/old.toml`)).toBe(false);
+    expect(await fs.readFile(`${instance}/mods/new.jar`)).toEqual(newMod);
+    expect(await fs.readFile(`${instance}/mods/shared.jar`)).toEqual(updatedShared);
+    expect(await fs.readFile(`${instance}/config/new.toml`)).toEqual(new TextEncoder().encode("2.0"));
+    expect(await fs.exists(`${instance}/saves/My World/level.dat`)).toBe(true);
+    const record = JSON.parse(await fs.readFile(`${instance}/creeper-modpack.json`, "utf8"));
+    expect(record.versionId).toBe("v2");
+    expect(record.files).toContain("mods/new.jar");
+    expect(record.files).not.toContain("mods/old.jar");
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("refuses to update a modpack to another Minecraft version", async () => {
+  const root = await discoverFixture();
+  const instance = `${root}/versions/Discover Test`;
+  const mod = new Uint8Array([5, 5, 5]);
+  const packFor = (minecraft: string) =>
+    zipArchive([
+      {
+        name: "modrinth.index.json",
+        data: new TextEncoder().encode(
+          JSON.stringify({
+            formatVersion: 1,
+            game: "minecraft",
+            versionId: "1",
+            name: "Adventure",
+            dependencies: { minecraft, "fabric-loader": "0.16.9" },
+            files: [
+              {
+                path: "mods/adventure.jar",
+                hashes: {},
+                env: { client: "required" },
+                downloads: [dataUrl(mod)],
+                fileSize: mod.length,
+              },
+            ],
+          }),
+        ),
+      },
+    ]);
+  const version = (id: string, number: string, bytes: Uint8Array, published: string) => ({
+    id,
+    name: "Adventure",
+    version_number: number,
+    version_type: "release",
+    game_versions: ["1.21.4"],
+    loaders: ["fabric"],
+    date_published: published,
+    files: [{ url: dataUrl(bytes), filename: "Adventure.mrpack", primary: true, size: bytes.length, hashes: {} }],
+    dependencies: [],
+  });
+  const v1 = version("v1", "1.0", packFor("1.21.4"), "2025-01-01T00:00:00Z");
+  const v2 = version("v2", "2.0", packFor("1.20.1"), "2025-02-01T00:00:00Z");
+  let versionCalls = 0;
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": {
+          body: { hits: [hit("adventure", "adventure", "Adventure")], total_hits: 1 },
+        },
+        "GET https://api.modrinth.com/v2/project/adventure/version": () => {
+          versionCalls++;
+          return { body: versionCalls === 1 ? [v1] : [v2, v1] };
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.waitFor("text:Adventure");
+    screen.onDialog(() => "安装");
+    await screen.press("id:discover-install:adventure");
+    await screen.waitFor("id:discover-notice");
+    await screen.waitFor("id:discover-update:adventure");
+    screen.onDialog(() => "更新");
+    await screen.press("id:discover-update:adventure");
+    await screen.waitFor("id:discover-error");
+    expect(screen.texts()).toContain(
+      "新版本需要 Minecraft 1.20.1，与当前实例的 1.21.4 不同，请新建实例",
+    );
+    expect(await fs.exists(`${instance}/mods/adventure.jar`)).toBe(true);
+    expect(JSON.parse(await fs.readFile(`${instance}/creeper-modpack.json`, "utf8")).versionId).toBe("v1");
   } finally {
     await removeTree(root);
   }

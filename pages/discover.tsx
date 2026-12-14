@@ -5,11 +5,13 @@ import type { Instance } from "../minecraft";
 import {
   CONTENT_KINDS,
   formatDownloads,
+  installModpackFiles,
   installModpackInstance,
   installProjectVersion,
   listWorlds,
   loaderOf,
   pickLatestVersion,
+  pickNewestCompatibleVersion,
   pickProjectVersion,
   planDependencies,
   projectVersions,
@@ -19,6 +21,7 @@ import {
   type DependencyPlan,
   type ModrinthHit,
   type ModrinthVersion,
+  updateModpack,
 } from "../modrinth";
 import { Badge, CreeperFace, formatDay, message } from "../ui";
 
@@ -105,6 +108,7 @@ export function DiscoverPage(props: {
   });
   const label = computed(() => CONTENT_KINDS.find((entry) => entry.kind === kind())?.label ?? "");
   const game = computed(() => target());
+  const installedPack = computed(() => game()?.modpack ?? null);
 
   function changeKind(next: ContentKind) {
     request.update((previous) => ({ kind: next, query: "", nonce: previous.nonce + 1 }));
@@ -244,13 +248,23 @@ export function DiscoverPage(props: {
         const written = await installProjectVersion(instance.path, "mod", dependency, { reuse: true });
         installed += written.count;
       }
-      const result = await installProjectVersion(instance.path, selected, version, {
-        world: targetWorld,
-        folder: hit.slug,
-      });
-      notice.set(
-        `已将 ${hit.title} 安装到 ${result.path}${installed > 0 ? `，并安装 ${installed} 个依赖` : ""}`,
-      );
+      if (selected === "modpack") {
+        const files = await installModpackFiles({
+          instancePath: instance.path,
+          version,
+          project: { id: hit.id, slug: hit.slug, title: hit.title },
+        });
+        notice.set(`已将 ${hit.title} 安装到 ${instance.path}，写入 ${files.count} 个文件`);
+        props.onInstalled(instance.folder);
+      } else {
+        const result = await installProjectVersion(instance.path, selected, version, {
+          world: targetWorld,
+          folder: hit.slug,
+        });
+        notice.set(
+          `已将 ${hit.title} 安装到 ${result.path}${installed > 0 ? `，并安装 ${installed} 个依赖` : ""}`,
+        );
+      }
       if (instance.path === target()?.path) worlds.refetch();
     } catch (failure) {
       problem.set(message(failure));
@@ -303,6 +317,7 @@ export function DiscoverPage(props: {
         root,
         name,
         version,
+        project: { id: hit.id, slug: hit.slug, title: hit.title },
         onProgress: (progress) =>
           phase.set(progress.total > 0 ? `${progress.label} ${progress.done}/${progress.total}` : progress.label),
       });
@@ -318,6 +333,65 @@ export function DiscoverPage(props: {
       phase.set(null);
     } finally {
       pending.set(null);
+    }
+  }
+
+  async function update(hit: ModrinthHit) {
+    const instance = game();
+    const record = installedPack();
+    if (!instance || !record || record.projectId !== hit.id) return;
+    if (pending() !== null) return;
+    pending.set(hit.id);
+    notice.set(null);
+    problem.set(null);
+    phase.set("正在检查整合包版本…");
+    try {
+      const versions = await projectVersions(hit.id);
+      const loader = loaderOf(instance.loader);
+      const version = pickNewestCompatibleVersion(versions, instance.gameVersion, loader);
+      if (!version) {
+        problem.set(`没有兼容 Minecraft ${instance.gameVersion}${loader ? ` · ${loader}` : ""} 的新版本`);
+        return;
+      }
+      if (version.id === record.versionId) {
+        notice.set(`${hit.title} 已是最新版本 ${version.versionNumber || version.name}`);
+        return;
+      }
+      phase.set(null);
+      pending.set(null);
+      let answer: AlertDialogResult;
+      try {
+        answer = await AlertDialog.show({
+          title: "更新整合包",
+          description: `将把 ${hit.title} 从 ${record.versionNumber || record.versionId} 更新到 ${version.versionNumber || version.name}，替换整合包管理的文件；世界、设置和用户文件保留。`,
+          actions: [
+            { id: "cancel", label: "取消", role: "cancel" },
+            { id: "install", label: "更新" },
+          ],
+        });
+      } catch (failure) {
+        problem.set(message(failure));
+        return;
+      }
+      if (answer.action !== "install") return;
+      pending.set(hit.id);
+      phase.set("正在下载整合包…");
+      const result = await updateModpack({
+        instancePath: instance.path,
+        gameVersion: instance.gameVersion,
+        loader: instance.loader,
+        version,
+        project: { id: hit.id, slug: hit.slug, title: hit.title },
+      });
+      notice.set(
+        `已将 ${hit.title} 更新到 ${version.versionNumber || version.name}，写入 ${result.count} 个文件${result.removed > 0 ? `，移除 ${result.removed} 个旧文件` : ""}`,
+      );
+      props.onInstalled(instance.folder);
+    } catch (failure) {
+      problem.set(message(failure));
+    } finally {
+      pending.set(null);
+      phase.set(null);
     }
   }
 
@@ -639,6 +713,9 @@ export function DiscoverPage(props: {
         ) : (
           results().map((hit) => {
             const busy = pending() === hit.id;
+            const record = installedPack();
+            const installed = record !== null && record.projectId === hit.id;
+            const canUpdate = installed && kind() === "modpack" && !newModpack();
             return (
               <View
                 testID={`discover:${hit.slug}`}
@@ -677,7 +754,11 @@ export function DiscoverPage(props: {
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <Text style={{ fontSize: 14, fontWeight: 700, color: token("foreground"), numberOfLines: 1 }}>{hit.title}</Text>
                     <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{`${formatDownloads(hit.downloads)} 次下载`}</Text>
-                    {newModpack() ? (
+                    {installed && record ? (
+                      <Text testID={`discover-installed:${hit.slug}`} style={{ fontSize: 10, fontWeight: 600, color: token("primary") }}>
+                        {`已安装 ${record.versionNumber || record.versionId}`}
+                      </Text>
+                    ) : newModpack() ? (
                       <Text style={{ fontSize: 10, fontWeight: 600, color: token("primary") }}>新建实例</Text>
                     ) : game() && hit.versions.includes(game()!.gameVersion) ? (
                       <Text style={{ fontSize: 10, fontWeight: 600, color: token("primary") }}>{`兼容 ${game()!.gameVersion}`}</Text>
@@ -712,25 +793,51 @@ export function DiscoverPage(props: {
                   ) : null}
                   <Text style={{ fontSize: 11, lineHeight: 15, color: token("foreground"), numberOfLines: 2 }}>{hit.description}</Text>
                 </View>
-                <View
-                  testID={`discover-install:${hit.slug}`}
-                  role="button"
-                  accessibilityLabel={newModpack() ? `新建实例 ${hit.title}` : `安装 ${hit.title}`}
-                  accessibilityState={{ disabled: pending() !== null }}
-                  onPress={() => void install(hit)}
-                  hoverStyle={pending() === null ? { backgroundColor: token("ring") } : undefined}
-                  style={{
-                    height: 34,
-                    paddingHorizontal: 14,
-                    borderRadius: 9,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: token("primary"),
-                  }}
-                >
-                  <Text style={{ fontSize: 11, fontWeight: 700, color: token("primary-foreground") }}>
-                    {busy ? "下载中…" : newModpack() ? "新建" : "安装"}
-                  </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  {canUpdate ? (
+                    <View
+                      testID={`discover-update:${hit.slug}`}
+                      role="button"
+                      accessibilityLabel={`更新 ${hit.title}`}
+                      accessibilityState={{ disabled: pending() !== null }}
+                      onPress={() => void update(hit)}
+                      hoverStyle={pending() === null ? { backgroundColor: token("muted") } : undefined}
+                      style={{
+                        height: 34,
+                        paddingHorizontal: 12,
+                        borderRadius: 9,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        borderWidth: 1,
+                        borderColor: token("primary"),
+                        backgroundColor: token("background"),
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: 700, color: token("primary") }}>
+                        {busy ? "更新中…" : "更新"}
+                      </Text>
+                    </View>
+                  ) : null}
+                  <View
+                    testID={`discover-install:${hit.slug}`}
+                    role="button"
+                    accessibilityLabel={newModpack() ? `新建实例 ${hit.title}` : `安装 ${hit.title}`}
+                    accessibilityState={{ disabled: pending() !== null }}
+                    onPress={() => void install(hit)}
+                    hoverStyle={pending() === null ? { backgroundColor: token("ring") } : undefined}
+                    style={{
+                      height: 34,
+                      paddingHorizontal: 14,
+                      borderRadius: 9,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: token("primary"),
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: 700, color: token("primary-foreground") }}>
+                      {busy ? "下载中…" : newModpack() ? "新建" : "安装"}
+                    </Text>
+                  </View>
                 </View>
               </View>
             );

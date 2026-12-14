@@ -6,6 +6,7 @@ import { createHash, randomUUID } from "crypto";
 import fs from "fs/promises";
 import os from "os";
 import process from "process";
+import { readModpackRecord, type ModpackRecord } from "./modpack-record";
 
 /** Where SJMCL keeps its launcher data. Its "minecraft" folder is the game root. */
 export const SJMCL_ROOT = `${os.homedir()}/Library/Application Support/SJMCL`;
@@ -93,6 +94,8 @@ export interface Instance {
   mods: number;
   playTimeMs: number;
   players: Player[];
+  /** The Modrinth pack this instance came from, when Creeper installed it. */
+  modpack: ModpackRecord | null;
   jars: string[];
   clientJar: string;
   nativesPath: string | null;
@@ -310,10 +313,11 @@ async function readInstance(folder: string, root: string): Promise<Instance | nu
   const version = await readVersion(instancePath, folder);
   if (!version) return null;
   const { config, configPath } = version;
-  const [settings, mods, players] = await Promise.all([
+  const [settings, mods, players, modpack] = await Promise.all([
     readSjmclConfig(instancePath),
     readMods(instancePath),
     readPlayers(instancePath),
+    readModpackRecord(instancePath),
   ]);
   const librariesDir = `${root}/libraries`;
   const classpath: string[] = [];
@@ -344,6 +348,7 @@ async function readInstance(folder: string, root: string): Promise<Instance | nu
     mods,
     playTimeMs: settings?.playTime ?? 0,
     players,
+    modpack,
     jars: classpath,
     clientJar,
     nativesPath,
