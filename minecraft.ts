@@ -33,6 +33,11 @@ export interface Artifact {
 
 export interface Library {
   name: string;
+  /** The Maven repository root a library without a recorded download comes from. */
+  url?: string;
+  /** The checksum and size a loader profile records beside the library. */
+  sha1?: string;
+  size?: number;
   downloads?: { artifact?: Artifact; classifiers?: Record<string, Artifact> };
   rules?: Rule[];
   natives?: Record<string, string>;
@@ -165,7 +170,8 @@ export function supportedHere(rules: Rule[] | undefined): boolean {
   return allowed(rules, FEATURES);
 }
 
-function artifactPath(library: Library): string | null {
+/** A library's path under `libraries/`, recorded or derived from its Maven name. */
+export function libraryArtifactPath(library: Library): string | null {
   const recorded = library.downloads?.artifact?.path;
   if (recorded) return recorded;
   // A library without a recorded download: derive Maven's path from its
@@ -314,7 +320,7 @@ async function readInstance(folder: string, root: string): Promise<Instance | nu
   const seen = new Set<string>();
   for (const library of config.libraries) {
     if (!allowed(library.rules, FEATURES)) continue;
-    const relative = artifactPath(library);
+    const relative = libraryArtifactPath(library);
     if (!relative) continue;
     const absolute = inDirectory(librariesDir, relative);
     if (seen.has(absolute)) continue;

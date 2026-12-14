@@ -1,15 +1,18 @@
-// Installs a vanilla Minecraft version from Mojang's version metadata into a
-// game root: the version JSON, client jar and natives live under
-// versions/<instance>, while libraries and assets are shared beside versions/.
-// An instance folder appears only once every file is in place.
+// Installs a Minecraft version from Mojang's version metadata into a game
+// root: the version JSON, client jar and natives live under versions/<instance>,
+// while libraries and assets are shared beside versions/. A mod loader is
+// merged over the vanilla JSON from the profile its metadata publishes. An
+// instance folder appears only once every file is in place.
 import { createHash, randomUUID } from "crypto";
 import fs from "fs/promises";
 import process from "process";
 import { MAX_WRITE_BYTES, readZip, relativePath } from "./archive";
 import {
+  libraryArtifactPath,
   platformDir,
   supportedHere,
   type Artifact,
+  type Library,
   type VersionJson,
 } from "./minecraft";
 
@@ -193,14 +196,24 @@ export interface InstallProgress {
   total: number;
 }
 
+/** A mod loader the instance runs, as Modrinth's modpack index names it. */
+export interface ModLoader {
+  type: "fabric" | "quilt" | "forge" | "neoforge";
+  version: string;
+}
+
 export interface InstallGameOptions {
   /** A game root: its versions/, libraries/ and assets/ receive the files. */
   root: string;
   version: MinecraftVersion;
   /** The folder under versions/; the version id when omitted. */
   name?: string;
+  /** Installed over the vanilla version, when the instance runs mods. */
+  loader?: ModLoader | null;
   signal?: AbortSignal;
   onProgress?: (progress: InstallProgress) => void;
+  /** Writes more files into the staged instance before it appears; a rejection removes it. */
+  afterInstall?: (path: string) => Promise<void>;
 }
 
 export interface InstalledGame {
@@ -209,6 +222,78 @@ export interface InstalledGame {
   path: string;
   name: string;
   version: string;
+}
+
+/** Where each loader publishes the profile of a version it runs. */
+const LOADER_PROFILES: Record<string, (gameVersion: string, loaderVersion: string) => string> = {
+  fabric: (gameVersion, loaderVersion) =>
+    `https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(gameVersion)}/${encodeURIComponent(loaderVersion)}/profile/json`,
+  quilt: (gameVersion, loaderVersion) =>
+    `https://meta.quiltmc.org/v3/versions/loader/${encodeURIComponent(gameVersion)}/${encodeURIComponent(loaderVersion)}/profile/json`,
+};
+
+async function fetchLoaderProfile(
+  gameVersion: string,
+  loader: ModLoader,
+  signal?: AbortSignal,
+): Promise<VersionJson> {
+  const url = LOADER_PROFILES[loader.type]?.(gameVersion, loader.version);
+  if (!url) throw new Error(`暂不支持安装 ${loader.type} 加载器的实例，目前支持 Fabric 和 Quilt`);
+  const body = await json(url, signal);
+  const value = record(body);
+  if (
+    !value ||
+    typeof value.mainClass !== "string" ||
+    !Array.isArray(value.libraries) ||
+    (value.arguments === undefined && typeof value.minecraftArguments !== "string")
+  ) {
+    throw new Error(`${loader.type} 返回的加载器清单格式不正确`);
+  }
+  return value as unknown as VersionJson;
+}
+
+/** A library's download, from its recorded artifact or its Maven repository and name. */
+function libraryArtifact(library: Library): Artifact | null {
+  const recorded = library.downloads?.artifact;
+  if (recorded?.url) {
+    return {
+      url: recorded.url,
+      path: recorded.path ?? libraryArtifactPath(library) ?? undefined,
+      sha1: recorded.sha1,
+      size: recorded.size,
+    };
+  }
+  const path = libraryArtifactPath(library);
+  if (!path || !library.url) return null;
+  return { url: `${library.url.replace(/\/+$/, "")}/${path}`, path, sha1: library.sha1, size: library.size };
+}
+
+/** The vanilla version with the loader's main class, arguments and libraries. */
+function mergeVersion(parent: VersionJson, loader: VersionJson, loaderInfo: ModLoader): VersionJson {
+  const libraries = [...parent.libraries];
+  const byName = new Map(libraries.map((library, index) => [library.name, index]));
+  for (const library of loader.libraries) {
+    const index = byName.get(library.name);
+    if (index === undefined) {
+      byName.set(library.name, libraries.length);
+      libraries.push(library);
+    } else {
+      libraries[index] = library;
+    }
+  }
+  return {
+    ...parent,
+    id: parent.id,
+    mainClass: loader.mainClass,
+    // The loader runs the vanilla client jar, which the installer already wrote.
+    jar: parent.jar ?? parent.id,
+    libraries,
+    arguments: {
+      game: [...(parent.arguments?.game ?? []), ...(loader.arguments?.game ?? [])],
+      jvm: [...(parent.arguments?.jvm ?? []), ...(loader.arguments?.jvm ?? [])],
+    },
+    patches: [...(parent.patches ?? []), { id: "game", version: parent.id }, { id: loaderInfo.type, version: loaderInfo.version }],
+  };
 }
 
 interface AssetObject {
@@ -278,6 +363,14 @@ export async function installGame(options: InstallGameOptions): Promise<Installe
   const client = versionFile(version.downloads?.client);
   if (!client) throw new Error("版本清单缺少客户端下载地址");
 
+  let loaderProfile: VersionJson | null = null;
+  if (options.loader) {
+    report("正在获取加载器…");
+    loaderProfile = await fetchLoaderProfile(options.version.id, options.loader, options.signal);
+  }
+  const installedConfig =
+    loaderProfile !== null && options.loader ? mergeVersion(version, loaderProfile, options.loader) : version;
+
   const temporary = `${versions}/.install-${randomUUID()}`;
   const natives = `${temporary}/${platformDir()}`;
   try {
@@ -288,15 +381,32 @@ export async function installGame(options: InstallGameOptions): Promise<Installe
     await downloadFile(client.url!, `${temporary}/${clientName}`, client.sha1 ?? null, client.size ?? 0, options.signal);
 
     const artifacts: Artifact[] = [];
+    const artifactsByPath = new Set<string>();
     const nativesToExtract: { artifact: Artifact; exclude: string[] }[] = [];
+    const addArtifact = (artifact: Artifact | null) => {
+      if (!artifact?.path || !artifact.url || artifactsByPath.has(artifact.path)) return;
+      artifactsByPath.add(artifact.path);
+      artifacts.push(artifact);
+    };
     for (const library of version.libraries) {
       if (!supportedHere(library.rules)) continue;
-      const artifact = versionFile(library.downloads?.artifact);
-      if (artifact?.path) artifacts.push(artifact);
+      addArtifact(versionFile(library.downloads?.artifact));
       const key = nativeKey(library.natives);
       const classifier = key ? versionFile(library.downloads?.classifiers?.[key]) : null;
       if (classifier?.path) {
         artifacts.push(classifier);
+        artifactsByPath.add(classifier.path);
+        nativesToExtract.push({ artifact: classifier, exclude: library.extract?.exclude ?? [] });
+      }
+    }
+    for (const library of loaderProfile?.libraries ?? []) {
+      if (!supportedHere(library.rules)) continue;
+      addArtifact(libraryArtifact(library));
+      const key = nativeKey(library.natives);
+      const classifier = key ? versionFile(library.downloads?.classifiers?.[key]) : null;
+      if (classifier?.path) {
+        artifacts.push(classifier);
+        artifactsByPath.add(classifier.path);
         nativesToExtract.push({ artifact: classifier, exclude: library.extract?.exclude ?? [] });
       }
     }
@@ -365,7 +475,7 @@ export async function installGame(options: InstallGameOptions): Promise<Installe
     });
 
     report("正在写入实例…");
-    await fs.writeFile(`${temporary}/${name}.json`, JSON.stringify(config));
+    await fs.writeFile(`${temporary}/${name}.json`, JSON.stringify(installedConfig));
     await fs.writeFile(
       `${temporary}/sjmclcfg.json`,
       JSON.stringify({
@@ -373,8 +483,12 @@ export async function installGame(options: InstallGameOptions): Promise<Installe
         version: version.id,
         versionPath: target,
         playTime: 0,
+        ...(options.loader
+          ? { modLoader: { loaderType: options.loader.type, version: options.loader.version } }
+          : {}),
       }),
     );
+    if (options.afterInstall) await options.afterInstall(temporary);
     await fs.rename(temporary, target);
     report("安装完成");
     return { root, folder: name, path: target, name, version: version.id };

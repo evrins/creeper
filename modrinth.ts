@@ -1,10 +1,12 @@
 // Modrinth discovery: search projects, pick a version for an instance, and
 // download its files into the instance's own folders. Modpacks are .mrpack
-// archives, so their index and overrides are read from the zip; worlds are
-// zip archives of a save, extracted under saves/.
+// archives whose index names the Minecraft version, loader and files, so one
+// can also become a new instance; worlds are zip archives of a save,
+// extracted under saves/.
 import { createHash } from "crypto";
 import fs from "fs/promises";
-import { entryName, MAX_WRITE_BYTES, readZip, relativePath } from "./archive";
+import { entryName, MAX_WRITE_BYTES, readZip, relativePath, type ZipEntry } from "./archive";
+import { fetchVersionManifest, installGame, type InstalledGame, type InstallProgress, type ModLoader } from "./install";
 
 const API = "https://api.modrinth.com/v2";
 const SEARCH_LIMIT = 20;
@@ -287,10 +289,26 @@ export function pickProjectVersion(
     if (exact.length > 0) candidates = exact;
   }
   if (candidates.length === 0) return null;
-  const rank = (type: string) => (type === "release" ? 0 : type === "beta" ? 1 : 2);
   candidates.sort(
     (a, b) =>
-      rank(a.versionType) - rank(b.versionType) ||
+      versionTypeRank(a.versionType) - versionTypeRank(b.versionType) ||
+      b.published.localeCompare(a.published) ||
+      b.versionNumber.localeCompare(a.versionNumber),
+  );
+  return candidates[0];
+}
+
+function versionTypeRank(type: string): number {
+  return type === "release" ? 0 : type === "beta" ? 1 : 2;
+}
+
+/** A project's newest stable version, whatever it runs on: how a modpack instance starts. */
+export function pickLatestVersion(versions: ModrinthVersion[]): ModrinthVersion | null {
+  const candidates = versions.filter((version) => version.files.length > 0);
+  if (candidates.length === 0) return null;
+  candidates.sort(
+    (a, b) =>
+      versionTypeRank(a.versionType) - versionTypeRank(b.versionType) ||
       b.published.localeCompare(a.published) ||
       b.versionNumber.localeCompare(a.versionNumber),
   );
@@ -630,13 +648,41 @@ async function inPool<T>(items: T[], worker: (item: T) => Promise<void>): Promis
   await Promise.all(runners);
 }
 
-/** A modpack's `modrinth.index.json` files and its overrides, written into the instance. */
-async function installModpack(instancePath: string, pack: Uint8Array): Promise<number> {
+interface ParsedModpack {
+  entries: ZipEntry[];
+  index: Record<string, unknown>;
+}
+
+/** A modpack archive's entries and the metadata its index carries. */
+function parseModpack(pack: Uint8Array): ParsedModpack {
   const entries = readZip(pack);
   const indexEntry = entries.find((entry) => entry.name === "modrinth.index.json");
   if (!indexEntry) throw new Error("整合包缺少 modrinth.index.json");
   const index = record(JSON.parse(new TextDecoder().decode(indexEntry.data)));
   if (!index) throw new Error("modrinth.index.json 格式不正确");
+  return { entries, index };
+}
+
+/** The loader a modpack's index pins, if it pins one. */
+export function modpackLoader(index: Record<string, unknown>): ModLoader | null {
+  const dependencies = record(index.dependencies);
+  if (!dependencies) return null;
+  const pins: { type: ModLoader["type"]; key: string }[] = [
+    { type: "fabric", key: "fabric-loader" },
+    { type: "quilt", key: "quilt-loader" },
+    { type: "neoforge", key: "neoforge" },
+    { type: "forge", key: "forge" },
+  ];
+  for (const pin of pins) {
+    const version = text(dependencies[pin.key]);
+    if (version !== "") return { type: pin.type, version };
+  }
+  return null;
+}
+
+/** A modpack's files and overrides, written into the instance. */
+async function installModpack(instancePath: string, pack: Uint8Array): Promise<number> {
+  const { entries, index } = parseModpack(pack);
   const files = Array.isArray(index.files) ? index.files : [];
   const downloads: { path: string; file: ModrinthFile }[] = [];
   for (const value of files) {
@@ -681,6 +727,56 @@ async function installModpack(instancePath: string, pack: Uint8Array): Promise<n
     }
   }
   return written;
+}
+
+export interface ModpackInstanceOptions {
+  /** A game root: the instance is created under its `versions/`. */
+  root: string;
+  /** The new instance's folder, its name, and the title the game shows. */
+  name: string;
+  version: ModrinthVersion;
+  signal?: AbortSignal;
+  onProgress?: (progress: InstallProgress) => void;
+}
+
+export interface InstalledModpackInstance extends InstalledGame {
+  gameVersion: string;
+  /** `fabric 0.16.9`, or `null` for a pack without one. */
+  loader: string | null;
+  /** The pack's own files and overrides written into the instance. */
+  files: number;
+}
+
+/**
+ * Installs a modpack as a new instance: its Minecraft version from Mojang, the
+ * loader its index pins, then the pack's files. Nothing appears under
+ * `versions/` unless every step succeeds.
+ */
+export async function installModpackInstance(options: ModpackInstanceOptions): Promise<InstalledModpackInstance> {
+  const file = options.version.files.find((entry) => entry.primary) ?? options.version.files[0];
+  if (!file) throw new Error(`整合包 ${options.version.name} 没有可下载的文件`);
+  const bytes = await download(file);
+  const { index } = parseModpack(bytes);
+  const dependencies = record(index.dependencies);
+  const gameVersion = text(dependencies?.minecraft);
+  if (gameVersion === "") throw new Error("整合包没有指定 Minecraft 版本");
+  const loader = modpackLoader(index);
+  const manifest = await fetchVersionManifest(options.signal);
+  const minecraft = manifest.versions.find((entry) => entry.id === gameVersion);
+  if (!minecraft) throw new Error(`Mojang 没有 Minecraft ${gameVersion}`);
+  let files = 0;
+  const installed = await installGame({
+    root: options.root,
+    version: minecraft,
+    name: options.name,
+    loader,
+    signal: options.signal,
+    onProgress: options.onProgress,
+    afterInstall: async (path) => {
+      files = await installModpack(path, bytes);
+    },
+  });
+  return { ...installed, gameVersion, loader: loader ? `${loader.type} ${loader.version}` : null, files };
 }
 
 async function installWorld(instancePath: string, bytes: Uint8Array, project: string): Promise<{ path: string; count: number }> {

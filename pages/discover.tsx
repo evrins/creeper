@@ -1,12 +1,15 @@
 import { computed, effect, Image, resource, Scroll, signal, Text, token, View } from "nsh";
 import { AlertDialog, Input, type AlertDialogResult } from "nsh/base";
+import { instanceNameProblem } from "../install";
 import type { Instance } from "../minecraft";
 import {
   CONTENT_KINDS,
   formatDownloads,
+  installModpackInstance,
   installProjectVersion,
   listWorlds,
   loaderOf,
+  pickLatestVersion,
   pickProjectVersion,
   planDependencies,
   projectVersions,
@@ -24,14 +27,28 @@ type SearchRequest = { kind: ContentKind; query: string; nonce: number };
 /** How close to the end of the list, in points, the next page starts loading. */
 const LOAD_MORE_DISTANCE = 300;
 
-export function DiscoverPage(props: { instances: Instance[]; defaultIndex: number; onBack: () => void }) {
+export function DiscoverPage(props: {
+  instances: Instance[];
+  roots: string[];
+  defaultIndex: number;
+  onBack: () => void;
+  /** Called with a new instance's folder once a modpack creates one. */
+  onInstalled: (folder: string) => void;
+}) {
   const request = signal<SearchRequest>({ kind: "modpack", query: "", nonce: 0 });
   const search = resource(
     () => request(),
     (source, info) => searchProjects(source.kind, source.query, { signal: info.signal }),
   );
   const chosenInstance = signal(props.defaultIndex);
-  const target = computed(() => props.instances[chosenInstance()] ?? props.instances[0] ?? null);
+  const currentRoot = props.instances[props.defaultIndex]?.root;
+  const chosenRoot = signal(currentRoot === undefined ? 0 : Math.max(0, props.roots.indexOf(currentRoot)));
+  const creatingInstance = signal(props.instances.length === 0 && props.roots.length > 0);
+  const target = computed(() =>
+    creatingInstance() && request().kind === "modpack"
+      ? null
+      : props.instances[chosenInstance()] ?? props.instances[0] ?? null,
+  );
   const worlds = resource(
     () => target()?.path ?? null,
     async (path) => ({ path, names: await listWorlds(path) }),
@@ -45,10 +62,22 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
     const count = props.instances.length;
     if (chosenInstance() >= count) chosenInstance.set(Math.max(0, count - 1));
   });
+  effect(() => {
+    const count = props.roots.length;
+    if (chosenRoot() >= count) chosenRoot.set(Math.max(0, count - 1));
+    if (count === 0) creatingInstance.set(false);
+  });
+  effect(() => {
+    if (request().kind !== "modpack") creatingInstance.set(false);
+  });
   const kind = computed(() => request().kind);
+  const newModpack = computed(() => creatingInstance() && kind() === "modpack");
+  const instanceRoot = computed(() => props.roots[chosenRoot()] ?? props.roots[0] ?? null);
   const draft = signal("");
+  const instanceDraft = signal("");
   const chosenWorld = signal<string | null>(null);
   const pending = signal<string | null>(null);
+  const phase = signal<string | null>(null);
   const notice = signal<string | null>(null);
   const problem = signal<string | null>(null);
   const hits = computed(() => search()?.hits ?? []);
@@ -80,6 +109,8 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
   function changeKind(next: ContentKind) {
     request.update((previous) => ({ kind: next, query: "", nonce: previous.nonce + 1 }));
     draft.set("");
+    if (next !== "modpack") creatingInstance.set(false);
+    if (next === "modpack" && props.instances.length === 0 && props.roots.length > 0) creatingInstance.set(true);
     notice.set(null);
     problem.set(null);
   }
@@ -117,6 +148,10 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
 
   async function install(hit: ModrinthHit) {
     if (pending() !== null) return;
+    if (newModpack()) {
+      await installAsInstance(hit);
+      return;
+    }
     const instance = game();
     if (!instance) {
       problem.set("请先选择一个游戏实例。");
@@ -224,6 +259,68 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
     }
   }
 
+  async function installAsInstance(hit: ModrinthHit) {
+    const root = instanceRoot();
+    if (!root) {
+      problem.set("请先在设置中添加游戏目录。");
+      return;
+    }
+    const suggested = hit.title.trim().replace(/[\\/:]/g, "-").replace(/^\.+/, "").slice(0, 64);
+    const name = instanceDraft().trim() || suggested || hit.slug;
+    const invalid = instanceNameProblem(name);
+    if (invalid) {
+      problem.set(invalid);
+      return;
+    }
+    let answer: AlertDialogResult;
+    try {
+      answer = await AlertDialog.show({
+        title: "新建游戏实例",
+        description: `将在 ${root} 下新建实例 ${name}，Minecraft 版本和加载器由 ${hit.title} 决定，整合包的模组和配置写入新实例。`,
+        actions: [
+          { id: "cancel", label: "取消", role: "cancel" },
+          { id: "install", label: "安装" },
+        ],
+      });
+    } catch (failure) {
+      problem.set(message(failure));
+      return;
+    }
+    if (answer.action !== "install") return;
+    pending.set(hit.id);
+    notice.set(null);
+    problem.set(null);
+    phase.set("正在准备整合包…");
+    try {
+      const versions = await projectVersions(hit.id);
+      const version = pickLatestVersion(versions);
+      if (!version) {
+        problem.set("该整合包没有可安装的版本");
+        phase.set(null);
+        return;
+      }
+      const result = await installModpackInstance({
+        root,
+        name,
+        version,
+        onProgress: (progress) =>
+          phase.set(progress.total > 0 ? `${progress.label} ${progress.done}/${progress.total}` : progress.label),
+      });
+      notice.set(
+        `已在 ${result.root} 新建实例 ${result.name}（Minecraft ${result.gameVersion}${result.loader ? ` · ${result.loader}` : ""}），并写入 ${result.files} 个整合包文件`,
+      );
+      phase.set(null);
+      creatingInstance.set(false);
+      instanceDraft.set("");
+      props.onInstalled(result.folder);
+    } catch (failure) {
+      problem.set(message(failure));
+      phase.set(null);
+    } finally {
+      pending.set(null);
+    }
+  }
+
   return (
     <View style={{ flex: 1, paddingHorizontal: 30, paddingVertical: 26, gap: 14 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
@@ -252,25 +349,40 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
             <Badge>Modrinth</Badge>
           </View>
           <Text style={{ fontSize: 11, color: token("muted-foreground"), numberOfLines: 1 }}>
-            {game() ? `${game()!.name} · Minecraft ${game()!.gameVersion} · ${game()!.loader}` : "选择一个游戏实例来安装内容"}
+            {newModpack()
+              ? instanceRoot()
+                ? `新建实例 · 下载到 ${instanceRoot()}`
+                : "选择一个游戏目录来新建实例"
+              : game()
+                ? `${game()!.name} · Minecraft ${game()!.gameVersion} · ${game()!.loader}`
+                : "选择一个游戏实例来安装内容"}
           </Text>
         </View>
       </View>
 
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>安装到</Text>
+        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>
+          {newModpack() ? "新建实例" : "安装到"}
+        </Text>
         {props.instances.length === 0 ? (
-          <Text style={{ fontSize: 11, color: token("muted-foreground") }}>没有可用的游戏实例，请先在设置中添加游戏目录。</Text>
+          <Text style={{ fontSize: 11, color: token("muted-foreground") }}>
+            {props.roots.length === 0
+              ? "没有可用的游戏实例，请先在设置中添加游戏目录。"
+              : "没有可用的游戏实例，可以直接新建一个。"}
+          </Text>
         ) : (
           props.instances.map((entry, index) => {
-            const current = index === chosenInstance();
+            const current = !newModpack() && index === chosenInstance();
             return (
               <View
                 testID={`discover-instance:${entry.folder}`}
                 role="button"
                 accessibilityLabel={`安装到 ${entry.name}`}
                 accessibilityState={{ selected: current }}
-                onPress={() => chosenInstance.set(index)}
+                onPress={() => {
+                  creatingInstance.set(false);
+                  chosenInstance.set(index);
+                }}
                 hoverStyle={{ backgroundColor: token("muted") }}
                 style={{
                   paddingHorizontal: 10,
@@ -288,7 +400,87 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
             );
           })
         )}
+        {kind() === "modpack" && props.roots.length > 0 ? (
+          <View
+            testID="discover-new-instance"
+            role="button"
+            accessibilityLabel="新建游戏实例"
+            accessibilityState={{ selected: newModpack() }}
+            onPress={() => {
+              creatingInstance.set(!creatingInstance());
+              problem.set(null);
+              notice.set(null);
+            }}
+            hoverStyle={{ backgroundColor: token("muted") }}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: 999,
+              borderWidth: 1,
+              borderColor: newModpack() ? token("primary") : token("border"),
+              backgroundColor: newModpack() ? token("secondary") : token("background"),
+            }}
+          >
+            <Text style={{ fontSize: 10, fontWeight: 600, color: newModpack() ? token("foreground") : token("primary") }}>
+              + 新建实例
+            </Text>
+          </View>
+        ) : null}
       </View>
+
+      {newModpack() ? (
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+            <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>游戏目录</Text>
+            {props.roots.map((entry, index) => {
+              const current = index === chosenRoot();
+              return (
+                <View
+                  testID={`discover-root:${entry}`}
+                  role="button"
+                  accessibilityLabel={`新建实例到 ${entry}`}
+                  accessibilityState={{ selected: current }}
+                  onPress={() => chosenRoot.set(index)}
+                  hoverStyle={{ backgroundColor: token("muted") }}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: current ? token("primary") : token("border"),
+                    backgroundColor: current ? token("secondary") : token("background"),
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontFamily: "Menlo", color: current ? token("foreground") : token("muted-foreground") }}>
+                    {entry}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+          <Input
+            testID="discover-instance-name"
+            accessibilityLabel="新实例名称"
+            value={instanceDraft()}
+            placeholder="实例名称（默认使用整合包名称）"
+            maxLength={64}
+            autoCapitalize="none"
+            autoCorrect={false}
+            onChange={(event) => instanceDraft.set(event.value)}
+            style={{
+              width: 320,
+              height: 36,
+              paddingHorizontal: 13,
+              fontSize: 12,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: token("input"),
+              backgroundColor: token("background"),
+              color: token("foreground"),
+            }}
+          />
+        </View>
+      ) : null}
 
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Input
@@ -398,13 +590,17 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
         <Text testID="discover-error" style={{ fontSize: 11, color: token("destructive") }}>{problem()}</Text>
       ) : notice() ? (
         <Text testID="discover-notice" style={{ fontSize: 11, color: token("primary"), numberOfLines: 2 }}>{notice()}</Text>
+      ) : phase() ? (
+        <Text testID="discover-progress" style={{ fontSize: 10, color: token("muted-foreground") }}>{phase()}</Text>
       ) : (
         <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
-          {kind() === "world"
-            ? "Modrinth 没有独立的世界存档分类：此处列出 worldgen 世界生成内容，jar 装为模组，含 level.dat 的 zip 装为世界，其他 zip 装为所选世界的数据包。"
-            : game()
-              ? `内容来自 Modrinth，${label()}会下载到 ${game()!.path}`
-              : "内容来自 Modrinth；选择上方的一个游戏实例后即可安装。"}
+          {newModpack()
+            ? "整合包会成为新的游戏实例：Minecraft 版本和加载器取自整合包，客户端、库和资源与已有实例共享。"
+            : kind() === "world"
+              ? "Modrinth 没有独立的世界存档分类：此处列出 worldgen 世界生成内容，jar 装为模组，含 level.dat 的 zip 装为世界，其他 zip 装为所选世界的数据包。"
+              : game()
+                ? `内容来自 Modrinth，${label()}会下载到 ${game()!.path}`
+                : "内容来自 Modrinth；选择上方的一个游戏实例后即可安装。"}
         </Text>
       )}
 
@@ -481,7 +677,9 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <Text style={{ fontSize: 14, fontWeight: 700, color: token("foreground"), numberOfLines: 1 }}>{hit.title}</Text>
                     <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{`${formatDownloads(hit.downloads)} 次下载`}</Text>
-                    {game() && hit.versions.includes(game()!.gameVersion) ? (
+                    {newModpack() ? (
+                      <Text style={{ fontSize: 10, fontWeight: 600, color: token("primary") }}>新建实例</Text>
+                    ) : game() && hit.versions.includes(game()!.gameVersion) ? (
                       <Text style={{ fontSize: 10, fontWeight: 600, color: token("primary") }}>{`兼容 ${game()!.gameVersion}`}</Text>
                     ) : null}
                   </View>
@@ -517,7 +715,7 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
                 <View
                   testID={`discover-install:${hit.slug}`}
                   role="button"
-                  accessibilityLabel={`安装 ${hit.title}`}
+                  accessibilityLabel={newModpack() ? `新建实例 ${hit.title}` : `安装 ${hit.title}`}
                   accessibilityState={{ disabled: pending() !== null }}
                   onPress={() => void install(hit)}
                   hoverStyle={pending() === null ? { backgroundColor: token("ring") } : undefined}
@@ -531,7 +729,7 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
                   }}
                 >
                   <Text style={{ fontSize: 11, fontWeight: 700, color: token("primary-foreground") }}>
-                    {busy ? "下载中…" : "安装"}
+                    {busy ? "下载中…" : newModpack() ? "新建" : "安装"}
                   </Text>
                 </View>
               </View>

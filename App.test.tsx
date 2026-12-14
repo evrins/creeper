@@ -838,6 +838,134 @@ test("opens discovery without a game instance", async () => {
   expect(screen.texts()).toContain("内容来自 Modrinth；选择上方的一个游戏实例后即可安装。");
 });
 
+test("creates a game instance from a modpack", async () => {
+  const root = `${os.homedir()}/.creeper-test-pack-instance-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const client = new Uint8Array([1, 2, 3]);
+  const loaderJar = new Uint8Array([4, 5, 6, 7]);
+  const mod = new Uint8Array([9, 9, 9]);
+  const assetIndex = JSON.stringify({ objects: {} });
+  const clientHash = newHash("sha1").update(client).digest("hex");
+  const version = {
+    id: "1.21.4",
+    type: "release",
+    mainClass: "net.minecraft.client.main.Main",
+    javaVersion: { majorVersion: 21 },
+    libraries: [],
+    arguments: { game: [], jvm: ["-cp", "${classpath}"] },
+    downloads: { client: { url: dataUrl(client), sha1: clientHash, size: client.length } },
+    assetIndex: {
+      id: "1.21.4",
+      url: `data:application/json;base64,${Buffer.from(assetIndex).toString("base64")}`,
+      size: assetIndex.length,
+    },
+  };
+  const profile = {
+    id: "fabric-loader-0.16.9-1.21.4",
+    inheritsFrom: "1.21.4",
+    mainClass: "net.fabricmc.loader.impl.launch.knot.KnotClient",
+    libraries: [
+      {
+        name: "net.fabricmc:fabric-loader:0.16.9",
+        url: "https://maven.fabricmc.net/",
+        downloads: {
+          artifact: {
+            url: dataUrl(loaderJar),
+            path: "net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar",
+          },
+        },
+      },
+    ],
+    arguments: { game: [], jvm: ["-DFabricMcEmu=net.minecraft.client.main.Main"] },
+  };
+  const pack = zipArchive([
+    {
+      name: "modrinth.index.json",
+      data: new TextEncoder().encode(
+        JSON.stringify({
+          formatVersion: 1,
+          game: "minecraft",
+          versionId: "1",
+          name: "Adventure",
+          dependencies: { minecraft: "1.21.4", "fabric-loader": "0.16.9" },
+          files: [
+            {
+              path: "mods/adventure.jar",
+              hashes: {},
+              env: { client: "required" },
+              downloads: [dataUrl(mod)],
+              fileSize: mod.length,
+            },
+          ],
+        }),
+      ),
+    },
+    { name: "overrides/config/adventure.toml", data: new TextEncoder().encode("enabled = true") },
+  ]);
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": {
+          body: { hits: [hit("adventure", "adventure", "Adventure")], total_hits: 1 },
+        },
+        "GET https://api.modrinth.com/v2/project/adventure/version": {
+          body: versionResponse(
+            { url: dataUrl(pack), filename: "Adventure.mrpack", size: pack.length },
+            ["fabric"],
+          ),
+        },
+        "GET https://piston-meta.mojang.com/mc/game/version_manifest_v2.json": {
+          body: {
+            latest: { release: "1.21.4", snapshot: "1.21.4" },
+            versions: [
+              { id: "1.21.4", type: "release", url: "https://piston-meta.mojang.com/v1/1.21.4.json", release_time: "" },
+            ],
+          },
+        },
+        "GET https://piston-meta.mojang.com/v1/1.21.4.json": { body: version },
+        "GET https://meta.fabricmc.net/v2/versions/loader/1.21.4/0.16.9/profile/json": { body: profile },
+      },
+    });
+    await screen.press("id:discover");
+    await screen.waitFor("id:discover-new-instance");
+    await screen.waitUntil(() => screen.accessibility("id:discover-new-instance")?.selected === true);
+    await screen.type("id:discover-instance-name", "My Adventure");
+    await screen.waitFor("text:Adventure");
+    screen.onDialog(() => "安装");
+    await screen.press("id:discover-install:adventure");
+    await screen.waitFor("id:discover-notice", { timeout: 10_000 });
+
+    const instance = `${root}/versions/My Adventure`;
+    expect(await fs.readFile(`${instance}/mods/adventure.jar`)).toEqual(mod);
+    expect(await fs.readFile(`${instance}/config/adventure.toml`)).toEqual(
+      new TextEncoder().encode("enabled = true"),
+    );
+    expect(
+      await fs.readFile(`${root}/libraries/net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar`),
+    ).toEqual(loaderJar);
+    const config = JSON.parse(await fs.readFile(`${instance}/My Adventure.json`, "utf8"));
+    expect(config.mainClass).toBe("net.fabricmc.loader.impl.launch.knot.KnotClient");
+    expect(config.jar).toBe("1.21.4");
+    expect(JSON.parse(await fs.readFile(`${instance}/sjmclcfg.json`, "utf8")).modLoader).toEqual({
+      loaderType: "fabric",
+      version: "0.16.9",
+    });
+    const discovered = await discoverInstances([root]);
+    expect(discovered.map((entry) => entry.folder)).toEqual(["My Adventure"]);
+    expect(discovered[0].gameVersion).toBe("1.21.4");
+    expect(discovered[0].loader).toBe("fabric 0.16.9");
+
+    await screen.press("id:discover-back");
+    await screen.waitFor("id:instance:My Adventure");
+    await screen.waitUntil(() => screen.accessibility("id:instance:My Adventure")?.selected === true);
+  } finally {
+    await removeTree(root);
+  }
+});
+
 test("installs a datapack into the instance's world", async () => {
   const root = await discoverFixture();
   const instance = `${root}/versions/Discover Test`;

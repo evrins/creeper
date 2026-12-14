@@ -417,8 +417,13 @@ function App() {
         ) : discoverOpen() ? (
           <DiscoverPage
             instances={instances()}
+            roots={gameDirs()}
             defaultIndex={selected()}
             onBack={() => discoverOpen.set(false)}
+            onInstalled={(folder) => {
+              pendingSelectFolder.set(folder);
+              boot.refetch();
+            }}
           />
         ) : instance() && modsOpen() ? (
           <ModsPage
