@@ -18,18 +18,28 @@
   },
   "capabilities": {
     "homeDir": true,
+    "network": {
+      "hosts": [
+        "piston-meta.mojang.com",
+        "launchermeta.mojang.com",
+        "piston-data.mojang.com",
+        "libraries.minecraft.net",
+        "resources.download.minecraft.net"
+      ]
+    },
     "fs": {
       "read": [
         "/"
       ],
       "write": [
-        "${homeDir}/Library/Application Support/SJMCL/minecraft/versions"
+        "/"
       ]
     },
     "process": {
       "execute": [
         "java",
-        "sysctl"
+        "sysctl",
+        "curl"
       ]
     }
   }
