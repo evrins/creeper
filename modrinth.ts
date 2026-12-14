@@ -153,8 +153,18 @@ async function json(url: string, signal?: AbortSignal): Promise<unknown> {
   return response.json();
 }
 
+export interface SearchOptions {
+  signal?: AbortSignal;
+  /** How many projects to skip: the pages already listed. */
+  offset?: number;
+}
+
 /** Projects of one kind, most relevant first; an empty query lists popular ones. */
-export async function searchProjects(kind: ContentKind, query: string, signal?: AbortSignal): Promise<ModrinthSearch> {
+export async function searchProjects(
+  kind: ContentKind,
+  query: string,
+  options: SearchOptions = {},
+): Promise<ModrinthSearch> {
   const projectType = CONTENT_KINDS.find((entry) => entry.kind === kind)?.projectType ?? kind;
   const facets = JSON.stringify(
     kind === "world"
@@ -163,8 +173,8 @@ export async function searchProjects(kind: ContentKind, query: string, signal?: 
   );
   const url =
     `${API}/search?query=${encodeURIComponent(query)}` +
-    `&facets=${encodeURIComponent(facets)}&index=relevance&limit=${SEARCH_LIMIT}`;
-  const body = record(await json(url, signal));
+    `&facets=${encodeURIComponent(facets)}&index=relevance&limit=${SEARCH_LIMIT}&offset=${options.offset ?? 0}`;
+  const body = record(await json(url, options.signal));
   const hits = Array.isArray(body?.hits)
     ? body.hits.map(parseHit).filter((hit): hit is ModrinthHit => hit !== null)
     : [];

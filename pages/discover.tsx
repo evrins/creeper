@@ -15,11 +15,16 @@ import {
 } from "../modrinth";
 import { Badge, CreeperFace, message } from "../ui";
 
+type SearchRequest = { kind: ContentKind; query: string; nonce: number };
+
+/** How close to the end of the list, in points, the next page starts loading. */
+const LOAD_MORE_DISTANCE = 300;
+
 export function DiscoverPage(props: { instances: Instance[]; defaultIndex: number; onBack: () => void }) {
-  const request = signal<{ kind: ContentKind; query: string; nonce: number }>({ kind: "modpack", query: "", nonce: 0 });
+  const request = signal<SearchRequest>({ kind: "modpack", query: "", nonce: 0 });
   const search = resource(
     () => request(),
-    (source, info) => searchProjects(source.kind, source.query, info.signal),
+    (source, info) => searchProjects(source.kind, source.query, { signal: info.signal }),
   );
   const chosenInstance = signal(props.defaultIndex);
   const target = computed(() => props.instances[chosenInstance()] ?? props.instances[0] ?? null);
@@ -44,6 +49,22 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
   const problem = signal<string | null>(null);
   const hits = computed(() => search()?.hits ?? []);
   const loading = computed(() => search.state() === "unresolved" || search.state() === "pending");
+  const extra = signal<{ source: SearchRequest; hits: ModrinthHit[]; done: boolean } | null>(null);
+  const extraHits = computed(() => {
+    const pages = extra();
+    return pages !== null && pages.source === request() ? pages.hits : [];
+  });
+  const morePending = signal(false);
+  const moreError = signal<string | null>(null);
+  const results = computed(() => [...hits(), ...extraHits()]);
+  const allLoaded = computed(() => {
+    const pages = extra();
+    return pages !== null && pages.source === request() && pages.done;
+  });
+  const canLoadMore = computed(() => {
+    const data = search();
+    return !!data && !loading() && !morePending() && !allLoaded() && results().length < data.total;
+  });
   const world = computed(() => {
     const list = worldNames();
     const chosen = chosenWorld();
@@ -64,6 +85,30 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
     request.update((previous) => ({ kind: previous.kind, query: value, nonce: previous.nonce + 1 }));
     notice.set(null);
     problem.set(null);
+  }
+
+  async function loadMore() {
+    const source = request();
+    if (!canLoadMore()) return;
+    const offset = results().length;
+    morePending.set(true);
+    moreError.set(null);
+    try {
+      const next = await searchProjects(source.kind, source.query, { offset });
+      if (request() !== source) return;
+      const pages = extra();
+      const previous = pages !== null && pages.source === source ? pages.hits : [];
+      const combined = [...previous, ...next.hits];
+      extra.set({
+        source,
+        hits: combined,
+        done: next.hits.length === 0 || hits().length + combined.length >= next.total,
+      });
+    } catch (failure) {
+      if (request() === source) moreError.set(message(failure));
+    } finally {
+      morePending.set(false);
+    }
   }
 
   async function install(hit: ModrinthHit) {
@@ -311,14 +356,23 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
         </Text>
       )}
 
-      <Scroll testID="discover-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 8 }}>
+      <Scroll
+        testID="discover-scroll"
+        style={{ flex: 1 }}
+        contentStyle={{ paddingBottom: 20, gap: 8 }}
+        scrollEventThrottle={100}
+        onScroll={(event) => {
+          const remaining = event.contentSize.height - event.size.height - event.offset.y;
+          if (remaining < LOAD_MORE_DISTANCE) void loadMore();
+        }}
+      >
         {loading() ? (
           <Text style={{ paddingVertical: 12, fontSize: 12, color: token("muted-foreground") }}>正在搜索 Modrinth…</Text>
         ) : search.error() ? (
           <Text testID="discover-search-error" style={{ paddingVertical: 12, fontSize: 12, color: token("destructive") }}>
             {message(search.error())}
           </Text>
-        ) : hits().length === 0 ? (
+        ) : results().length === 0 ? (
           <View
             style={{
               alignItems: "center",
@@ -335,7 +389,7 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
             <Text style={{ fontSize: 11, color: token("muted-foreground") }}>换一个关键词，或选择其他分类。</Text>
           </View>
         ) : (
-          hits().map((hit) => {
+          results().map((hit) => {
             const busy = pending() === hit.id;
             return (
               <View
@@ -408,6 +462,26 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
             );
           })
         )}
+        {morePending() ? (
+          <Text testID="discover-loading-more" style={{ paddingVertical: 12, fontSize: 12, color: token("muted-foreground") }}>
+            正在加载更多…
+          </Text>
+        ) : moreError() ? (
+          <View
+            testID="discover-retry"
+            role="button"
+            accessibilityLabel="重试加载更多"
+            onPress={() => void loadMore()}
+            hoverStyle={{ backgroundColor: token("muted") }}
+            style={{ paddingVertical: 10, alignItems: "center", borderRadius: 10 }}
+          >
+            <Text style={{ fontSize: 11, color: token("destructive") }}>{`加载更多失败：${moreError()} · 点击重试`}</Text>
+          </View>
+        ) : allLoaded() && results().length > 0 ? (
+          <Text style={{ paddingVertical: 12, textAlign: "center", fontSize: 11, color: token("muted-foreground") }}>
+            没有更多内容了
+          </Text>
+        ) : null}
       </Scroll>
     </View>
   );
