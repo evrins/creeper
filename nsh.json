@@ -20,6 +20,10 @@
     "homeDir": true,
     "network": {
       "hosts": [
+        "api.minecraftservices.com",
+        "login.microsoftonline.com",
+        "user.auth.xboxlive.com",
+        "xsts.auth.xboxlive.com",
         "piston-meta.mojang.com",
         "launchermeta.mojang.com",
         "piston-data.mojang.com",
@@ -27,6 +31,12 @@
         "resources.download.minecraft.net"
       ]
     },
+    "openUrl": {
+      "schemes": [
+        "https"
+      ]
+    },
+    "clipboard": true,
     "picker": true,
     "fs": {
       "read": [

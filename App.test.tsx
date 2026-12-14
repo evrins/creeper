@@ -1,4 +1,4 @@
-import { expect, open, test } from "nsh/test";
+import { expect, open, test, type StubResponse } from "nsh/test";
 import {
   clampHeapMb,
   DEFAULT_GAME_ROOT,
@@ -16,12 +16,46 @@ async function app() {
   return open("./App.tsx", { platform: "macos", width: 1160, height: 800 });
 }
 
+/** Microsoft's device-code chain, answered locally. */
+function microsoftNetwork(): Record<string, StubResponse | (() => StubResponse)> {
+  let polls = 0;
+  return {
+    "POST https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode": {
+      body: {
+        device_code: "device",
+        user_code: "ABCD-EFGH",
+        verification_uri: "https://www.microsoft.com/link",
+        interval: 0,
+        expires_in: 60,
+      },
+    },
+    "POST https://login.microsoftonline.com/consumers/oauth2/v2.0/token": () => {
+      polls++;
+      return polls === 1
+        ? { status: 400, body: { error: "authorization_pending" } }
+        : { body: { access_token: "msa", refresh_token: "refresh", expires_in: 3600 } };
+    },
+    "POST https://user.auth.xboxlive.com/user/authenticate": {
+      body: { Token: "xbl", DisplayClaims: { xui: [{ uhs: "uhs" }] } },
+    },
+    "POST https://xsts.auth.xboxlive.com/xsts/authorize": {
+      body: { Token: "xsts", DisplayClaims: { xui: [{ xid: "123" }] } },
+    },
+    "POST https://api.minecraftservices.com/authentication/login_with_xbox": {
+      body: { access_token: "mc", expires_in: 86_400 },
+    },
+    "GET https://api.minecraftservices.com/minecraft/profile": {
+      body: { id: "0123456789abcdef0123456789abcdef", name: "MSPlayer" },
+    },
+  };
+}
+
 test("lists the existing SJMCL instances", async () => {
   const screen = await app();
   await screen.waitFor("text:Fabulously Optimized");
   expect(screen.texts()).toContain("Fabulously Optimized");
   expect(screen.texts()).toContain("Fabulously Optimized 26.4");
-  await screen.waitFor("text:离线启动");
+  await screen.waitFor("text:账号启动");
   await screen.waitFor("id:account:marcille");
   await screen.waitUntil(() => screen.accessibility("id:account:marcille")?.selected === true);
 });
@@ -45,9 +79,18 @@ test("plans an offline launch that reuses SJMCL's libraries", async () => {
   expect(offlineUuid("Steve")).toBe("5627dd98-e6be-3c21-b8a8-e92344183641");
 
   const uuid = offlineUuid("Steve");
-  const args = planLaunch(instance, { username: "Steve", uuid, memoryMb: 4096 });
+  const args = planLaunch(instance, { account: { name: "Steve", uuid, accessToken: "0", userType: "legacy" }, memoryMb: 4096 });
   expect(args).toContain("-Xmx4096m");
-  expect(planLaunch(instance, { username: "Steve", uuid, memoryMb: 6144 })).toContain("-Xmx6144m");
+  expect(
+    planLaunch(instance, { account: { name: "Steve", uuid, accessToken: "0", userType: "legacy" }, memoryMb: 6144 }),
+  ).toContain("-Xmx6144m");
+  const msa = planLaunch(instance, {
+    account: { name: "Alex", uuid, accessToken: "mc-token", userType: "msa", xuid: "123" },
+    memoryMb: 4096,
+  });
+  expect(msa[msa.indexOf("--accessToken") + 1]).toBe("mc-token");
+  expect(msa[msa.indexOf("--xuid") + 1]).toBe("123");
+  expect(msa[msa.indexOf("--clientId") + 1]).toBe("");
   expect(args).toContain("-XstartOnFirstThread");
   expect(args).toContain("--accessToken");
   expect(args[args.indexOf("--username") + 1]).toBe("Steve");
@@ -87,7 +130,9 @@ test("adds accounts and selects one for launching", async () => {
 
   await screen.type("id:account-name", "Alex");
   await screen.press("id:account-add");
-  await screen.waitUntil(() => (JSON.parse(screen.storage()["creeper.accounts"] ?? "[]") as string[]).includes("Alex"));
+  await screen.waitUntil(() =>
+    (JSON.parse(screen.storage()["creeper.accounts"] ?? "[]") as { name: string }[]).some((entry) => entry.name === "Alex"),
+  );
   expect(screen.texts()).toContain("Alex");
 
   await screen.type("id:account-name", "alex");
@@ -98,7 +143,7 @@ test("adds accounts and selects one for launching", async () => {
   await screen.press("id:settings-back");
   await screen.waitFor("id:account:Alex");
   await screen.press("id:account:Alex");
-  await screen.waitUntil(() => screen.storage()["creeper.account"] === "Alex");
+  await screen.waitUntil(() => screen.storage()["creeper.account"] === "offline:alex");
   await screen.waitUntil(() => screen.accessibility("id:account:Alex")?.selected === true);
 });
 
@@ -116,12 +161,41 @@ test("removes accounts and falls back to another", async () => {
   await screen.press("id:settings");
   await screen.waitFor("id:account-remove:1");
   await screen.press("id:account-remove:1");
-  await screen.waitUntil(() => screen.storage()["creeper.accounts"] === JSON.stringify(["marcille"]));
+  await screen.waitUntil(() =>
+    screen.storage()["creeper.accounts"] === JSON.stringify([{ kind: "offline", name: "marcille" }]),
+  );
   await screen.waitUntil(() => screen.storage()["creeper.account"] === undefined);
   await screen.press("id:settings-back");
   await screen.waitFor("id:account:marcille");
   await screen.waitUntil(() => screen.accessibility("id:account:marcille")?.selected === true);
   expect(screen.shows("id:account:Alex")).toBe(false);
+});
+
+test("signs in a Microsoft account by device code", async () => {
+  const screen = await open("./App.tsx", {
+    platform: "macos",
+    width: 1160,
+    height: 800,
+    network: microsoftNetwork(),
+  });
+  await screen.waitFor("id:account:marcille");
+  await screen.press("id:settings");
+  await screen.waitFor("id:account-microsoft");
+  await screen.press("id:account-microsoft");
+
+  await screen.waitFor("id:microsoft-code");
+  expect(screen.texts()).toContain("ABCD-EFGH");
+
+  await screen.waitUntil(() => screen.texts().includes("MSPlayer"), { timeout: 8000 });
+  const saved = JSON.parse(screen.storage()["creeper.accounts"] ?? "[]") as { kind: string; name: string; xuid?: string }[];
+  const microsoft = saved.find((entry) => entry.kind === "microsoft");
+  expect(microsoft?.name).toBe("MSPlayer");
+  expect(microsoft?.xuid).toBe("123");
+  expect(screen.storage()["creeper.account"]).toMatch(/^microsoft:/);
+
+  await screen.press("id:settings-back");
+  await screen.waitFor("id:account:MSPlayer");
+  await screen.waitUntil(() => screen.accessibility("id:account:MSPlayer")?.selected === true);
 });
 
 test("adds and removes game directories", async () => {
@@ -151,7 +225,7 @@ test("adds and removes game directories", async () => {
 
 test("defaults the heap to this machine's memory", async () => {
   const screen = await app();
-  await screen.waitFor("text:离线启动");
+  await screen.waitFor("text:账号启动");
   expect(screen.shows("id:memory")).toBe(false);
   await screen.press("id:settings");
   await screen.waitFor("id:memory");
@@ -167,7 +241,7 @@ test("defaults the heap to this machine's memory", async () => {
   expect(screen.texts()).toContain(formatMemoryMb(heapMb));
   expect(screen.shows("id:memory-default")).toBe(false);
   await screen.press("id:settings-back");
-  await screen.waitFor("text:离线启动");
+  await screen.waitFor("text:账号启动");
   expect(screen.shows("id:memory")).toBe(false);
 });
 

@@ -575,9 +575,17 @@ export async function playerUuid(instance: Instance, name: string): Promise<stri
   return offlineUuid(name);
 }
 
-export interface LaunchOptions {
-  username: string;
+/** Who the game starts as: an offline profile or a Microsoft session. */
+export interface LaunchAccount {
+  name: string;
   uuid: string;
+  accessToken: string;
+  userType: "legacy" | "msa";
+  xuid?: string;
+}
+
+export interface LaunchOptions {
+  account: LaunchAccount;
   /** The heap Java gets, calculated by the settings from this machine's memory. */
   memoryMb: number;
 }
@@ -613,12 +621,12 @@ export function planLaunch(instance: Instance, options: LaunchOptions): string[]
   const memory = Math.max(MIN_HEAP_MB, Math.round(options.memoryMb));
 
   const values: Record<string, string> = {
-    auth_player_name: options.username,
-    auth_uuid: options.uuid,
-    auth_access_token: "0",
-    auth_xuid: "",
+    auth_player_name: options.account.name,
+    auth_uuid: options.account.uuid,
+    auth_access_token: options.account.accessToken,
+    auth_xuid: options.account.xuid ?? "",
     clientid: "",
-    user_type: "legacy",
+    user_type: options.account.userType,
     user_properties: "{}",
     version_name: instance.folder,
     version_type: config.type ?? "release",
