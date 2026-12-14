@@ -1,7 +1,7 @@
-// Reuses the game files an existing SJMCL installation already downloaded:
-// versions/<instance> is the instance's game directory, and libraries,
-// assets and extracted natives sit beside versions/. Only offline accounts
-// are made; nothing is downloaded and the instance is never written to.
+// Reads the instance files a launcher keeps: versions/<instance> is the
+// instance's game directory, and libraries, assets and extracted natives sit
+// beside versions/. Installs another version under versions/ (install.ts) and
+// edits an instance's mods folder; otherwise nothing is written.
 import { createHash, randomUUID } from "crypto";
 import fs from "fs/promises";
 import os from "os";

@@ -1,4 +1,10 @@
+import { createHash as newHash } from "crypto";
+import * as files from "fs/promises";
+import * as platform from "os";
 import { expect, open, test, type StubResponse } from "nsh/test";
+import fs from "fs/promises";
+import os from "os";
+import { deflateRawSync } from "zlib";
 import {
   clampHeapMb,
   DEFAULT_GAME_ROOT,
@@ -11,9 +17,44 @@ import {
   systemMemoryMb,
   validateInstance,
 } from "./minecraft";
+import { pickProjectVersion, type ModrinthVersion } from "./modrinth";
 
 async function app() {
   return open("./App.tsx", { platform: "macos", width: 1160, height: 800 });
+}
+
+async function removeTree(path: string): Promise<void> {
+  let entries: { name: string; isDirectory(): boolean }[];
+  try {
+    entries = await fs.readdir(path, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  await Promise.all(
+    entries.map((entry) => (entry.isDirectory() ? removeTree(`${path}/${entry.name}`) : fs.unlink(`${path}/${entry.name}`))),
+  );
+  await fs.rmdir(path);
+}
+
+/** A game root with one instance holding an enabled and a disabled mod. */
+async function modFixture(): Promise<string> {
+  const root = `${os.homedir()}/.creeper-test-mods-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const instance = `${root}/versions/Mods Test`;
+  await fs.mkdir(`${instance}/mods`, { recursive: true });
+  await fs.writeFile(
+    `${instance}/Mods Test.json`,
+    JSON.stringify({
+      id: "Mods Test",
+      type: "release",
+      mainClass: "net.minecraft.client.main.Main",
+      javaVersion: { majorVersion: 21 },
+      libraries: [],
+      arguments: { game: [], jvm: [] },
+    }),
+  );
+  await fs.writeFile(`${instance}/mods/alpha.jar`, new Uint8Array([1, 2, 3]));
+  await fs.writeFile(`${instance}/mods/beta.jar.disabled`, new Uint8Array([4, 5, 6, 7]));
+  return root;
 }
 
 /** Microsoft's device-code chain, answered locally. */
@@ -262,6 +303,58 @@ test("restores a saved heap size", async () => {
   expect(screen.shows("id:memory-default")).toBe(true);
 });
 
+test("manages an instance's mods", async () => {
+  const root = await modFixture();
+  const instance = `${root}/versions/Mods Test`;
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+    });
+    await screen.waitFor("text:Mods Test");
+    await screen.press("id:manage-mods");
+    await screen.waitFor("id:mods-scroll");
+    await screen.waitFor("text:alpha.jar");
+    expect(screen.texts()).toContain("beta.jar");
+    expect(screen.texts()).toContain("已禁用");
+
+    await screen.press("id:mod-toggle:beta.jar.disabled");
+    await screen.waitFor("id:mod-toggle:beta.jar");
+    expect(await fs.exists(`${instance}/mods/beta.jar`)).toBe(true);
+    expect(await fs.exists(`${instance}/mods/beta.jar.disabled`)).toBe(false);
+    await screen.waitFor("text:Mods Test · 2 个模组");
+
+    await screen.press("id:mod-toggle:alpha.jar");
+    await screen.waitFor("id:mod-toggle:alpha.jar.disabled");
+    expect(await fs.exists(`${instance}/mods/alpha.jar.disabled`)).toBe(true);
+    expect(await fs.exists(`${instance}/mods/alpha.jar`)).toBe(false);
+    await screen.waitFor("text:Mods Test · 1 个模组");
+
+    screen.onDialog(() => "移除");
+    await screen.press("id:mod-remove:beta.jar");
+    await screen.waitUntil(() => !screen.shows("id:mod:beta.jar"));
+    expect(await fs.exists(`${instance}/mods/beta.jar`)).toBe(false);
+
+    screen.onPick(() => [{ name: "gamma.jar", data: new Uint8Array([9, 9, 9]) }]);
+    await screen.press("id:mods-add");
+    await screen.waitFor("text:gamma.jar");
+    expect(await fs.readFile(`${instance}/mods/gamma.jar`)).toEqual(new Uint8Array([9, 9, 9]));
+
+    screen.onPick(() => [{ name: "gamma.jar", data: new Uint8Array([7]) }]);
+    await screen.press("id:mods-add");
+    await screen.waitFor("id:mods-error");
+    expect(screen.texts()).toContain("gamma.jar 已存在于该实例");
+    expect(await fs.readFile(`${instance}/mods/gamma.jar`)).toEqual(new Uint8Array([9, 9, 9]));
+
+    await screen.press("id:mods-back");
+    await screen.waitFor("text:账号启动");
+  } finally {
+    await removeTree(root);
+  }
+});
+
 test("saves the heap the slider picks", async () => {
   const screen = await app();
   await screen.press("id:settings");
@@ -279,4 +372,521 @@ test("saves the heap the slider picks", async () => {
   await screen.waitUntil(() => screen.storage()["creeper.memoryMb"] === undefined);
   await screen.wait(100);
   expect(screen.shows("id:memory-default")).toBe(false);
+});
+
+/** A stored/deflated zip of regular files: enough for the world and modpack readers. */
+function zipArchive(entries: { name: string; data: Uint8Array }[]): Uint8Array {
+  const locals: Uint8Array[] = [];
+  const centrals: Uint8Array[] = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = new TextEncoder().encode(entry.name);
+    const body = new Uint8Array(deflateRawSync(entry.data));
+    const local = new Uint8Array(30 + name.length + body.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(8, 8, true);
+    lv.setUint32(18, body.length, true);
+    lv.setUint32(22, entry.data.length, true);
+    lv.setUint16(26, name.length, true);
+    local.set(name, 30);
+    local.set(body, 30 + name.length);
+    locals.push(local);
+
+    const central = new Uint8Array(46 + name.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(10, 8, true);
+    cv.setUint32(20, body.length, true);
+    cv.setUint32(24, entry.data.length, true);
+    cv.setUint16(28, name.length, true);
+    cv.setUint32(42, offset, true);
+    central.set(name, 46);
+    centrals.push(central);
+    offset += local.length;
+  }
+  const directorySize = centrals.reduce((total, entry) => total + entry.length, 0);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, directorySize, true);
+  ev.setUint32(16, offset, true);
+  const archive = new Uint8Array(offset + directorySize + end.length);
+  let at = 0;
+  for (const chunk of [...locals, ...centrals, end]) {
+    archive.set(chunk, at);
+    at += chunk.length;
+  }
+  return archive;
+}
+
+function dataUrl(bytes: Uint8Array): string {
+  return `data:application/octet-stream;base64,${Buffer.from(bytes).toString("base64")}`;
+}
+
+function hit(id: string, slug: string, title: string): Record<string, unknown> {
+  return {
+    project_id: id,
+    slug,
+    title,
+    description: `${title} 的简介`,
+    author: "Tester",
+    icon_url: "",
+    downloads: 12_345,
+    categories: ["fabric"],
+    versions: ["1.21.4"],
+  };
+}
+
+function versionResponse(file: { url: string; filename: string; size: number }, loaders: string[]): unknown[] {
+  return [
+    {
+      id: `version-${file.filename}`,
+      name: file.filename,
+      version_number: "1.0.0",
+      version_type: "release",
+      game_versions: ["1.21.4"],
+      loaders,
+      date_published: "2025-01-01T00:00:00Z",
+      files: [{ ...file, primary: true, hashes: {} }],
+    },
+  ];
+}
+
+/** An instance with the launcher metadata discovery reads. */
+async function addDiscoverInstance(root: string, folder: string): Promise<void> {
+  const instance = `${root}/versions/${folder}`;
+  await fs.mkdir(`${instance}/mods`, { recursive: true });
+  await fs.writeFile(
+    `${instance}/${folder}.json`,
+    JSON.stringify({
+      id: folder,
+      type: "release",
+      mainClass: "net.minecraft.client.main.Main",
+      javaVersion: { majorVersion: 21 },
+      libraries: [],
+      arguments: { game: [], jvm: [] },
+      patches: [
+        { id: "game", version: "1.21.4" },
+        { id: "fabric", version: "0.16.9" },
+      ],
+    }),
+  );
+  await fs.writeFile(
+    `${instance}/sjmclcfg.json`,
+    JSON.stringify({ name: folder, version: "1.21.4", modLoader: { loaderType: "fabric", version: "0.16.9" } }),
+  );
+}
+
+async function discoverFixture(): Promise<string> {
+  const root = `${os.homedir()}/.creeper-test-discover-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  await addDiscoverInstance(root, "Discover Test");
+  const saves = `${root}/versions/Discover Test/saves/My World`;
+  await fs.mkdir(saves, { recursive: true });
+  await fs.writeFile(`${saves}/level.dat`, new Uint8Array([7, 7, 7]));
+  return root;
+}
+
+test("searches Modrinth and installs a mod, resource pack and shader", async () => {
+  const root = await discoverFixture();
+  const instance = `${root}/versions/Discover Test`;
+  const jar = new Uint8Array([1, 2, 3, 4, 5]);
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": {
+          body: { hits: [hit("sodium", "sodium", "Sodium")], total_hits: 1 },
+        },
+        "GET https://api.modrinth.com/v2/project/sodium/version": {
+          body: versionResponse({ url: dataUrl(jar), filename: "sodium.jar", size: jar.length }, ["fabric"]),
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.press("id:discover-kind:mod");
+    await screen.waitFor("text:Sodium");
+    await screen.waitUntil(() => screen.accessibility("id:discover-kind:mod")?.selected === true);
+
+    await screen.press("id:discover-install:sodium");
+    await screen.waitFor("id:discover-notice");
+    expect(await fs.readFile(`${instance}/mods/sodium.jar`)).toEqual(jar);
+
+    await screen.press("id:discover-kind:resourcepack");
+    await screen.waitUntil(() => screen.accessibility("id:discover-kind:resourcepack")?.selected === true);
+    await screen.press("id:discover-install:sodium");
+    await screen.waitUntil(() => screen.shows("id:discover-notice"));
+    expect(await fs.readFile(`${instance}/resourcepacks/sodium.jar`)).toEqual(jar);
+
+    await screen.press("id:discover-kind:shader");
+    await screen.waitUntil(() => screen.accessibility("id:discover-kind:shader")?.selected === true);
+    await screen.press("id:discover-install:sodium");
+    await screen.waitUntil(() => screen.shows("id:discover-notice"));
+    expect(await fs.readFile(`${instance}/shaderpacks/sodium.jar`)).toEqual(jar);
+
+    await screen.press("id:discover-back");
+    await screen.waitFor("text:账号启动");
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("installs into the instance chosen on the discover page", async () => {
+  const root = await discoverFixture();
+  await addDiscoverInstance(root, "Second Test");
+  const jar = new Uint8Array([6, 5, 4]);
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": {
+          body: { hits: [hit("sodium", "sodium", "Sodium")], total_hits: 1 },
+        },
+        "GET https://api.modrinth.com/v2/project/sodium/version": {
+          body: versionResponse({ url: dataUrl(jar), filename: "sodium.jar", size: jar.length }, ["fabric"]),
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.waitFor("id:discover-instance:Second Test");
+    await screen.press("id:discover-instance:Second Test");
+    await screen.waitUntil(() => screen.accessibility("id:discover-instance:Second Test")?.selected === true);
+    await screen.press("id:discover-kind:mod");
+    await screen.waitFor("text:Sodium");
+    await screen.press("id:discover-install:sodium");
+    await screen.waitFor("id:discover-notice");
+    expect(await fs.readFile(`${root}/versions/Second Test/mods/sodium.jar`)).toEqual(jar);
+    expect(await fs.exists(`${root}/versions/Discover Test/mods/sodium.jar`)).toBe(false);
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("loads the next page of results at the end of the discover list", async () => {
+  const root = await discoverFixture();
+  const first = Array.from({ length: 20 }, (_, index) => hit(`first-${index}`, `first-${index}`, `第一页 ${index}`));
+  const second = hit("second", "second", "第二页项目");
+  const offsets: string[] = [];
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": (request) => {
+          const offset = /[?&]offset=(\d+)/.exec(request.url)?.[1] ?? "0";
+          offsets.push(offset);
+          return { body: offset === "0" ? { hits: first, total_hits: 21 } : { hits: [second], total_hits: 21 } };
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.waitFor("text:第一页 0");
+    expect(screen.shows("text:第二页项目")).toBe(false);
+    await screen.scroll("id:discover-scroll", 2000);
+    await screen.waitFor("text:第二页项目");
+    expect(offsets).toEqual(["0", "20"]);
+    await screen.waitFor("text:没有更多内容了");
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("installs a new game instance from Mojang", async () => {
+  async function removeTree(path: string): Promise<void> {
+    let entries: { name: string; isDirectory(): boolean }[];
+    try {
+      entries = await files.readdir(path, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    await Promise.all(
+      entries.map((entry) =>
+        entry.isDirectory() ? removeTree(`${path}/${entry.name}`) : files.unlink(`${path}/${entry.name}`),
+      ),
+    );
+    await files.rmdir(path);
+  }
+
+  function dataUrl(bytes: Uint8Array): string {
+    return `data:application/octet-stream;base64,${Buffer.from(bytes).toString("base64")}`;
+  }
+
+  const root = `${platform.homedir()}/.creeper-test-install-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const client = new Uint8Array([1, 2, 3, 4]);
+  const asset = new TextEncoder().encode("sound");
+  const hash = newHash("sha1").update(asset).digest("hex");
+  const index = JSON.stringify({
+    objects: { "minecraft/sounds/test.ogg": { hash, size: asset.length } },
+  });
+  const version = {
+    id: "1.21.4",
+    type: "release",
+    mainClass: "net.minecraft.client.main.Main",
+    javaVersion: { majorVersion: 21 },
+    libraries: [],
+    arguments: { game: [], jvm: [] },
+    downloads: {
+      client: {
+        url: dataUrl(client),
+        sha1: newHash("sha1").update(client).digest("hex"),
+        size: client.length,
+      },
+    },
+    assetIndex: {
+      id: "1.21.4",
+      url: `data:application/json;base64,${Buffer.from(index).toString("base64")}`,
+      size: index.length,
+    },
+  };
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://piston-meta.mojang.com/mc/game/version_manifest_v2.json": {
+          body: {
+            latest: { release: "1.21.4", snapshot: "1.21.4" },
+            versions: [
+              { id: "1.21.4", type: "release", url: "https://piston-meta.mojang.com/v1/1.21.4.json", release_time: "" },
+            ],
+          },
+        },
+        "GET https://piston-meta.mojang.com/v1/1.21.4.json": { body: version },
+        [`GET https://resources.download.minecraft.net/${hash.slice(0, 2)}/${hash}`]: {
+          body: "sound",
+          headers: { "content-type": "application/octet-stream" },
+        },
+      },
+    });
+    await screen.waitFor("id:install");
+    await screen.press("id:install");
+    await screen.waitFor("id:install-version:1.21.4");
+    await screen.press("id:install-version:1.21.4");
+    await screen.waitFor("id:install-start");
+    await screen.press("id:install-start");
+    await screen.waitFor("id:install-notice", { timeout: 10_000 });
+
+    const instance = `${root}/versions/1.21.4`;
+    expect(JSON.parse(await files.readFile(`${instance}/1.21.4.json`, "utf8"))).toEqual(version);
+    expect(await files.readFile(`${instance}/1.21.4.jar`)).toEqual(client);
+    expect(await files.exists(`${instance}/natives-macos-aarch64`)).toBe(true);
+    expect(JSON.parse(await files.readFile(`${instance}/sjmclcfg.json`, "utf8")).name).toBe("1.21.4");
+    expect(await files.readFile(`${root}/assets/indexes/1.21.4.json`, "utf8")).toBe(index);
+    expect(await files.readFile(`${root}/assets/objects/${hash.slice(0, 2)}/${hash}`)).toEqual(asset);
+    const discovered = await discoverInstances([root]);
+    expect(discovered.map((entry) => entry.folder)).toEqual(["1.21.4"]);
+    expect(discovered[0].gameVersion).toBe("1.21.4");
+    expect(
+      planLaunch(discovered[0], {
+        account: { name: "Steve", uuid: offlineUuid("Steve"), accessToken: "0", userType: "legacy" },
+        memoryMb: MIN_HEAP_MB,
+      }),
+    ).toContain("-Xmx1024m");
+    await screen.waitFor("id:instance:1.21.4");
+    await screen.waitUntil(() => screen.accessibility("id:instance:1.21.4")?.selected === true);
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("opens discovery without a game instance", async () => {
+  const screen = await open("./App.tsx", {
+    platform: "macos",
+    width: 1160,
+    height: 800,
+    storage: { "creeper.gameDirs": "[]" },
+    network: {
+      "GET https://api.modrinth.com/v2/search*": { body: { hits: [], total_hits: 0 } },
+    },
+  });
+  await screen.press("id:discover");
+  await screen.waitFor("text:没有可用的游戏实例，请先在设置中添加游戏目录。");
+  expect(screen.texts()).toContain("内容来自 Modrinth；选择上方的一个游戏实例后即可安装。");
+});
+
+test("installs a datapack into the instance's world", async () => {
+  const root = await discoverFixture();
+  const instance = `${root}/versions/Discover Test`;
+  const pack = zipArchive([
+    { name: "pack.mcmeta", data: new TextEncoder().encode('{"pack":{"pack_format":48}}') },
+    { name: "data/terralith/worldgen/biome/test.json", data: new TextEncoder().encode("{}") },
+  ]);
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": {
+          body: { hits: [hit("terralith", "terralith", "Terralith")], total_hits: 1 },
+        },
+        "GET https://api.modrinth.com/v2/project/terralith/version": {
+          body: versionResponse({ url: dataUrl(pack), filename: "terralith.zip", size: pack.length }, ["datapack"]),
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.press("id:discover-kind:datapack");
+    await screen.waitFor("id:discover-world:My World");
+    expect(screen.accessibility("id:discover-world:My World")?.selected).toBe(true);
+    await screen.waitFor("text:Terralith");
+    await screen.press("id:discover-install:terralith");
+    await screen.waitFor("id:discover-notice");
+    expect(await fs.readFile(`${instance}/saves/My World/datapacks/terralith.zip`)).toEqual(pack);
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("installs a world archive and a modpack's files and overrides", async () => {
+  const root = await discoverFixture();
+  const instance = `${root}/versions/Discover Test`;
+  const world = zipArchive([
+    { name: "Skyblock/level.dat", data: new Uint8Array([1, 2, 3]) },
+    { name: "Skyblock/region/r.0.0.mca", data: new Uint8Array([4, 5]) },
+  ]);
+  const mod = new Uint8Array([9, 8, 7]);
+  const worldMod = new Uint8Array([3, 2, 1]);
+  const pack = zipArchive([
+    {
+      name: "modrinth.index.json",
+      data: new TextEncoder().encode(
+        JSON.stringify({
+          formatVersion: 1,
+          game: "minecraft",
+          versionId: "1",
+          name: "Adventure",
+          dependencies: { minecraft: "1.21.4", "fabric-loader": "0.16.9" },
+          files: [
+            {
+              path: "mods/adventure.jar",
+              hashes: {},
+              env: { client: "required" },
+              downloads: [dataUrl(mod)],
+              fileSize: mod.length,
+            },
+            {
+              path: "mods/server-only.jar",
+              hashes: {},
+              env: { client: "unsupported" },
+              downloads: [dataUrl(new Uint8Array([0]))],
+              fileSize: 1,
+            },
+          ],
+        }),
+      ),
+    },
+    { name: "overrides/config/adventure.toml", data: new TextEncoder().encode("enabled = true") },
+  ]);
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": (request) => {
+          const facets = new URL(request.url).searchParams.get("facets") ?? "";
+          return facets.includes("categories:worldgen")
+            ? {
+                body: {
+                  hits: [hit("skyblock", "skyblock", "Skyblock"), hit("terralith", "terralith", "Terralith")],
+                  total_hits: 2,
+                },
+              }
+            : { body: { hits: [hit("adventure", "adventure", "Adventure")], total_hits: 1 } };
+        },
+        "GET https://api.modrinth.com/v2/project/skyblock/version": {
+          body: versionResponse({ url: dataUrl(world), filename: "Skyblock.zip", size: world.length }, ["minecraft"]),
+        },
+        "GET https://api.modrinth.com/v2/project/terralith/version": {
+          body: versionResponse(
+            { url: dataUrl(worldMod), filename: "Terralith.jar", size: worldMod.length },
+            ["fabric"],
+          ),
+        },
+        "GET https://api.modrinth.com/v2/project/adventure/version": {
+          body: versionResponse({ url: dataUrl(pack), filename: "Adventure.mrpack", size: pack.length }, ["fabric"]),
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.waitFor("text:Adventure");
+    screen.onDialog(() => "安装");
+    await screen.press("id:discover-install:adventure");
+    await screen.waitFor("id:discover-notice");
+    expect(await fs.readFile(`${instance}/mods/adventure.jar`)).toEqual(mod);
+    expect(await fs.readFile(`${instance}/config/adventure.toml`)).toEqual(
+      new TextEncoder().encode("enabled = true"),
+    );
+    expect(await fs.exists(`${instance}/mods/server-only.jar`)).toBe(false);
+
+    await screen.press("id:discover-kind:world");
+    await screen.waitFor("text:Skyblock");
+    await screen.press("id:discover-install:skyblock");
+    await screen.waitUntil(() => screen.shows("id:discover-notice"));
+    expect(await fs.readFile(`${instance}/saves/skyblock/level.dat`)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(await fs.readFile(`${instance}/saves/skyblock/region/r.0.0.mca`)).toEqual(new Uint8Array([4, 5]));
+
+    await screen.press("id:discover-install:terralith");
+    await screen.waitUntil(() => screen.texts().some((text) => text.startsWith("已将 Terralith")));
+    expect(await fs.readFile(`${instance}/mods/Terralith.jar`)).toEqual(worldMod);
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("picks a stable compatible version and refuses an incompatible mod", () => {
+  const release = {
+    id: "release",
+    name: "Stable",
+    versionNumber: "1.0",
+    versionType: "release",
+    gameVersions: ["1.21.4"],
+    loaders: ["fabric"],
+    published: "2024-01-01T00:00:00Z",
+    files: [{ url: "data:,", filename: "a.jar", primary: true, size: 1, hashes: {} }],
+  } satisfies ModrinthVersion;
+  const beta = {
+    ...release,
+    id: "beta",
+    versionType: "beta",
+    published: "2025-01-01T00:00:00Z",
+  } satisfies ModrinthVersion;
+  expect(pickProjectVersion([beta, release], "mod", "1.21.4", "fabric")?.id).toBe("release");
+  expect(pickProjectVersion([{ ...release, id: "other", gameVersions: ["1.20.1"] }], "mod", "1.21.4", "fabric")).toBe(null);
+  expect(pickProjectVersion([{ ...release, id: "forge", loaders: ["forge"] }], "mod", "1.21.4", "fabric")).toBe(null);
+  expect(pickProjectVersion([{ ...release, id: "quilt", loaders: ["fabric"] }], "mod", "1.21.4", "quilt")?.id).toBe("quilt");
+  expect(pickProjectVersion([{ ...release, id: "pack", gameVersions: [] }], "resourcepack", "1.21.4", "fabric")?.id).toBe(
+    "pack",
+  );
+  const packJar = { ...release, id: "pack-jar", loaders: ["fabric"] };
+  const packZip = {
+    ...release,
+    id: "pack-zip",
+    loaders: ["datapack"],
+    files: [{ url: "data:,", filename: "pack.zip", primary: true, size: 1, hashes: {} }],
+  } satisfies ModrinthVersion;
+  expect(pickProjectVersion([packJar, packZip], "datapack", "1.21.4", null)?.id).toBe("pack-zip");
 });

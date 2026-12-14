@@ -24,6 +24,8 @@
         "login.microsoftonline.com",
         "user.auth.xboxlive.com",
         "xsts.auth.xboxlive.com",
+        "api.modrinth.com",
+        "cdn.modrinth.com",
         "piston-meta.mojang.com",
         "launchermeta.mojang.com",
         "piston-data.mojang.com",
