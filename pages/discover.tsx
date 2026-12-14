@@ -924,7 +924,7 @@ export function DiscoverPage(props: {
           testID="discover-version-picker"
           onCancel={() => chooser.set(null)}
           onPressOutside={() => chooser.set(null)}
-          style={{ backgroundColor: "rgba(0, 0, 0, 0.35)" }}
+          style={{ top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0, 0, 0, 0.35)" }}
         >
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
             <View
@@ -968,7 +968,7 @@ export function DiscoverPage(props: {
                 </View>
               </View>
 
-              <Scroll testID="discover-versions" style={{ height: 420 }} contentStyle={{ gap: 8, paddingRight: 6 }}>
+              <Scroll testID="discover-versions" style={{ maxHeight: 420 }} contentStyle={{ gap: 8, paddingRight: 6 }}>
                 {chooser()!.versions.map((version) => (
                   <View
                     testID={`discover-version:${version.id}`}
