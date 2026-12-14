@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "crypto";
 import fs from "fs/promises";
 import os from "os";
 import process from "process";
+import { readModJar, MAX_MOD_JAR_BYTES, type ModJarInfo } from "./mod-jar";
 import { readModpackRecord, type ModpackRecord } from "./modpack-record";
 
 /** Where SJMCL keeps its launcher data. Its "minecraft" folder is the game root. */
@@ -415,6 +416,12 @@ export interface ModEntry {
   size: number;
   /** When it was last modified, in epoch milliseconds. */
   modifiedMs: number;
+  /** The name the mod reports, else its file name without `.jar`. */
+  title: string;
+  /** The version the mod reports, or `null` when it reports none. */
+  version: string | null;
+  /** The mod's icon as a `data:` URL, or `null` when the jar ships none. */
+  iconUrl: string | null;
 }
 
 /** A `.jar` about to be copied into an instance's `mods/` folder. */
@@ -423,7 +430,33 @@ export interface ModFile {
   data: Uint8Array;
 }
 
-/** An instance's mod files, enabled and disabled, by name; none without a mods folder. */
+/** A jar's metadata, kept by path and read again when the file's size or mtime changes. */
+const JAR_INFO: Map<string, { size: number; modifiedMs: number; info: ModJarInfo }> = new Map();
+const JAR_INFO_LIMIT = 256;
+
+/** A mod file's name without its `.jar` or `.disabled`: the title to fall back on. */
+function jarTitle(name: string): string {
+  const base = name.endsWith(DISABLED_EXTENSION) ? name.slice(0, -".disabled".length) : name;
+  return base.endsWith(MOD_EXTENSION) ? base.slice(0, -MOD_EXTENSION.length) : base;
+}
+
+async function readJarInfo(path: string, size: number, modifiedMs: number, fallbackTitle: string): Promise<ModJarInfo> {
+  const cached = JAR_INFO.get(path);
+  if (cached && cached.size === size && cached.modifiedMs === modifiedMs) return cached.info;
+  let info: ModJarInfo = { title: fallbackTitle, version: null, iconUrl: null };
+  if (size <= MAX_MOD_JAR_BYTES) {
+    try {
+      info = readModJar(await fs.readFile(path), fallbackTitle);
+    } catch {
+      // A jar that cannot be read still runs: keep its file-name title.
+    }
+  }
+  if (JAR_INFO.size >= JAR_INFO_LIMIT) JAR_INFO.clear();
+  JAR_INFO.set(path, { size, modifiedMs, info });
+  return info;
+}
+
+/** An instance's mod files, enabled and disabled, with what each jar reports about itself. */
 export async function listMods(instancePath: string): Promise<ModEntry[]> {
   const directory = instanceDir(instancePath, MODS_DIRECTORY);
   let names: string[];
@@ -432,27 +465,26 @@ export async function listMods(instancePath: string): Promise<ModEntry[]> {
   } catch {
     return [];
   }
-  const mods = await Promise.all(
-    names.filter(isModName).map(async (name): Promise<ModEntry | null> => {
-      const path = inDirectory(directory, name);
-      try {
-        const info = await fs.stat(path);
-        if (!info.isFile()) return null;
-        return {
-          name,
-          path,
-          enabled: name.endsWith(MOD_EXTENSION),
-          size: info.size,
-          modifiedMs: info.mtimeMs,
-        };
-      } catch {
-        return null;
-      }
-    }),
-  );
-  return mods
-    .filter((entry): entry is ModEntry => entry !== null)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const mods: ModEntry[] = [];
+  for (const name of names.filter(isModName)) {
+    const path = inDirectory(directory, name);
+    try {
+      const info = await fs.stat(path);
+      if (!info.isFile()) continue;
+      const described = await readJarInfo(path, info.size, info.mtimeMs, jarTitle(name));
+      mods.push({
+        name,
+        path,
+        enabled: name.endsWith(MOD_EXTENSION),
+        size: info.size,
+        modifiedMs: info.mtimeMs,
+        ...described,
+      });
+    } catch {
+      // A mod that vanished while listing is not one.
+    }
+  }
+  return mods.sort((a, b) => a.title.localeCompare(b.title) || a.name.localeCompare(b.name));
 }
 
 /** Enables or disables a mod by its file name, refusing to overwrite another file. */
@@ -465,13 +497,19 @@ export async function setModEnabled(mod: ModEntry, enabled: boolean): Promise<Mo
   if (await exists(path)) throw new Error(`已存在 ${name}，无法${enabled ? "启用" : "禁用"}`);
   await fs.rename(mod.path, path);
   const info = await fs.stat(path);
-  return { name, path, enabled, size: info.size, modifiedMs: info.mtimeMs };
+  const cached = JAR_INFO.get(mod.path);
+  if (cached) {
+    JAR_INFO.delete(mod.path);
+    JAR_INFO.set(path, { ...cached, modifiedMs: info.mtimeMs });
+  }
+  return { ...mod, name, path, enabled, size: info.size, modifiedMs: info.mtimeMs };
 }
 
 /** Deletes a mod file from the instance. */
 export async function removeMod(mod: ModEntry): Promise<void> {
   if (!isModName(mod.name)) throw new Error(`${mod.name} 不是模组文件`);
   await fs.unlink(mod.path);
+  JAR_INFO.delete(mod.path);
 }
 
 /** Removes a directory and everything below it; a missing path is already gone. */
@@ -505,6 +543,10 @@ export async function removeInstance(instance: Instance): Promise<void> {
     throw new Error(`拒绝删除 ${instance.path}`);
   }
   await removeTree(instance.path);
+  const prefix = `${instance.path}/`;
+  for (const path of JAR_INFO.keys()) {
+    if (path.startsWith(prefix)) JAR_INFO.delete(path);
+  }
 }
 
 /**

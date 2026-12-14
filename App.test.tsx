@@ -18,6 +18,7 @@ import {
   systemMemoryMb,
   validateInstance,
 } from "./minecraft";
+import { readModJar } from "./mod-jar";
 import { latestVersions, pickProjectVersion, type ModrinthVersion } from "./modrinth";
 
 async function app() {
@@ -41,6 +42,7 @@ async function removeTree(path: string): Promise<void> {
 async function modFixture(): Promise<string> {
   const root = `${os.homedir()}/.creeper-test-mods-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const instance = `${root}/versions/Mods Test`;
+  const encoder = new TextEncoder();
   await fs.mkdir(`${instance}/mods`, { recursive: true });
   await fs.writeFile(
     `${instance}/Mods Test.json`,
@@ -53,8 +55,32 @@ async function modFixture(): Promise<string> {
       arguments: { game: [], jvm: [] },
     }),
   );
-  await fs.writeFile(`${instance}/mods/alpha.jar`, new Uint8Array([1, 2, 3]));
-  await fs.writeFile(`${instance}/mods/beta.jar.disabled`, new Uint8Array([4, 5, 6, 7]));
+  await fs.writeFile(
+    `${instance}/mods/alpha.jar`,
+    zipArchive([
+      {
+        name: "fabric.mod.json",
+        data: encoder.encode(
+          JSON.stringify({ id: "alpha", name: "Alpha Mod", version: "1.2.3", icon: "assets/alpha/icon.png" }),
+        ),
+      },
+      {
+        name: "assets/alpha/icon.png",
+        data: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"),
+      },
+    ]),
+  );
+  await fs.writeFile(
+    `${instance}/mods/beta.jar.disabled`,
+    zipArchive([
+      {
+        name: "quilt.mod.json",
+        data: encoder.encode(
+          JSON.stringify({ quilt_loader: { id: "beta", version: "0.4.0", metadata: { name: "Beta Mod" } } }),
+        ),
+      },
+    ]),
+  );
   return root;
 }
 
@@ -355,8 +381,10 @@ test("manages an instance's mods", async () => {
     await screen.waitFor("text:Mods Test");
     await screen.press("id:manage-mods");
     await screen.waitFor("id:mods-scroll");
-    await screen.waitFor("text:alpha.jar");
-    expect(screen.texts()).toContain("beta.jar");
+    await screen.waitFor("text:Alpha Mod");
+    expect(screen.texts()).toContain("Beta Mod");
+    expect(screen.texts()).toContain("· 版本 1.2.3");
+    expect(screen.texts()).toContain("· 版本 0.4.0");
     expect(screen.texts()).toContain("已禁用");
 
     await screen.press("id:mod-toggle:beta.jar.disabled");
@@ -378,7 +406,7 @@ test("manages an instance's mods", async () => {
 
     screen.onPick(() => [{ name: "gamma.jar", data: new Uint8Array([9, 9, 9]) }]);
     await screen.press("id:mods-add");
-    await screen.waitFor("text:gamma.jar");
+    await screen.waitFor("text:gamma");
     expect(await fs.readFile(`${instance}/mods/gamma.jar`)).toEqual(new Uint8Array([9, 9, 9]));
 
     screen.onPick(() => [{ name: "gamma.jar", data: new Uint8Array([7]) }]);
@@ -392,6 +420,43 @@ test("manages an instance's mods", async () => {
   } finally {
     await removeTree(root);
   }
+});
+
+test("reads a mod jar's own name, version and icon", () => {
+  const encoder = new TextEncoder();
+  const fabric = readModJar(
+    zipArchive([
+      {
+        name: "fabric.mod.json",
+        data: encoder.encode(JSON.stringify({ id: "alpha", name: "Alpha Mod", version: "1.2.3", icon: "icon.png" })),
+      },
+      { name: "icon.png", data: new Uint8Array([1, 2, 3]) },
+    ]),
+    "alpha",
+  );
+  expect(fabric.title).toBe("Alpha Mod");
+  expect(fabric.version).toBe("1.2.3");
+  expect(fabric.iconUrl?.startsWith("data:image/png;base64,")).toBe(true);
+
+  const forge = readModJar(
+    zipArchive([
+      {
+        name: "META-INF/mods.toml",
+        data: encoder.encode('modLoader="javafml"\n[[mods]]\nmodId="example"\ndisplayName="Forge Mod"\n'),
+      },
+      { name: "META-INF/MANIFEST.MF", data: encoder.encode("Manifest-Version: 1.0\r\nImplementation-Version: 3.0\r\n") },
+    ]),
+    "example",
+  );
+  expect(forge.title).toBe("Forge Mod");
+  expect(forge.version).toBe("3.0");
+  expect(forge.iconUrl).toBe(null);
+
+  expect(readModJar(new Uint8Array([1, 2, 3]), "Plain")).toEqual({
+    title: "Plain",
+    version: null,
+    iconUrl: null,
+  });
 });
 
 test("deletes an instance and its game directory", async () => {

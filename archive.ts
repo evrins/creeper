@@ -11,8 +11,12 @@ export interface ZipEntry {
   data: Uint8Array;
 }
 
-/** A zip's files, read from its central directory; stored and deflated entries. */
-export function readZip(bytes: Uint8Array): ZipEntry[] {
+/**
+ * A zip's entries whose names `wanted` accepts, read from its central
+ * directory; stored and deflated entries. Entries it refuses are not
+ * decompressed, so a jar can be read for the few files a caller needs.
+ */
+export function readZipEntries(bytes: Uint8Array, wanted: (name: string) => boolean): ZipEntry[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let eocd = -1;
   const stop = Math.max(0, bytes.byteLength - 65_557);
@@ -38,7 +42,7 @@ export function readZip(bytes: Uint8Array): ZipEntry[] {
     const localOffset = view.getUint32(offset + 42, true);
     const name = decoder.decode(bytes.subarray(offset + 46, offset + 46 + nameLength));
     offset += 46 + nameLength + extraLength + commentLength;
-    if (name.endsWith("/")) continue;
+    if (name.endsWith("/") || !wanted(name)) continue;
     if (view.getUint32(localOffset, true) !== 0x04034b50) throw new Error(`zip 条目 ${name} 已损坏`);
     const localNameLength = view.getUint16(localOffset + 26, true);
     const localExtraLength = view.getUint16(localOffset + 28, true);
@@ -57,6 +61,11 @@ export function readZip(bytes: Uint8Array): ZipEntry[] {
     entries.push({ name, data });
   }
   return entries;
+}
+
+/** A zip's files, read from its central directory; stored and deflated entries. */
+export function readZip(bytes: Uint8Array): ZipEntry[] {
+  return readZipEntries(bytes, () => true);
 }
 
 /** A zip entry's file name, without its folders. */

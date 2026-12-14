@@ -1,4 +1,4 @@
-import { computed, Picker, resource, Scroll, signal, Text, token, View, type PickedFile } from "nsh";
+import { computed, Image, Picker, resource, Scroll, signal, Text, token, View, type PickedFile } from "nsh";
 import { AlertDialog, type AlertDialogResult } from "nsh/base";
 import {
   formatModSize,
@@ -11,13 +11,6 @@ import {
 } from "../minecraft";
 import { Badge, CreeperFace, Dot, formatDay, message } from "../ui";
 
-/** A mod's name without the `.disabled` that turns it off. */
-function modTitle(name: string): string {
-  return name.endsWith(".jar.disabled") ? name.slice(0, -".disabled".length) : name;
-}
-
-
-
 function ModRow(props: {
   mod: ModEntry;
   busy: boolean;
@@ -25,7 +18,7 @@ function ModRow(props: {
   onRemove: () => void;
 }) {
   const enabled = props.mod.enabled;
-  const title = modTitle(props.mod.name);
+  const title = props.mod.title;
   return (
     <View
       testID={`mod:${props.mod.name}`}
@@ -42,23 +35,34 @@ function ModRow(props: {
         opacity: props.busy ? 0.5 : 1,
       }}
     >
-      <View
-        style={{
-          width: 36,
-          height: 36,
-          borderRadius: 9,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: enabled ? token("secondary") : token("muted"),
-        }}
-      >
-        <Text style={{ fontSize: 10, fontWeight: 700, color: enabled ? token("primary") : token("muted-foreground") }}>JAR</Text>
-      </View>
+      {props.mod.iconUrl ? (
+        <Image
+          src={props.mod.iconUrl}
+          style={{ width: 40, height: 40, borderRadius: 9, backgroundColor: token("secondary"), opacity: enabled ? 1 : 0.55 }}
+        />
+      ) : (
+        <View
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 9,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: enabled ? token("secondary") : token("muted"),
+            opacity: enabled ? 1 : 0.55,
+          }}
+        >
+          <CreeperFace size={30} />
+        </View>
+      )}
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <Text style={{ fontSize: 13, fontWeight: 600, color: token("foreground"), numberOfLines: 1 }}>{title}</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Dot color={enabled ? token("primary") : token("muted-foreground")} />
           <Text style={{ fontSize: 10, fontWeight: 600, color: enabled ? token("primary") : token("muted-foreground") }}>{enabled ? "已启用" : "已禁用"}</Text>
+          {props.mod.version ? (
+            <Text style={{ fontSize: 10, color: token("muted-foreground"), flexShrink: 1, numberOfLines: 1 }}>{`· 版本 ${props.mod.version}`}</Text>
+          ) : null}
           <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{`· ${formatModSize(props.mod.size)}`}</Text>
           <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{`· ${formatDay(props.mod.modifiedMs)}`}</Text>
         </View>
@@ -133,7 +137,7 @@ export function ModsPage(props: { instance: Instance; onBack: () => void; onChan
     try {
       answer = await AlertDialog.show({
         title: "移除模组",
-        description: `将从实例 ${props.instance.name} 中删除 ${modTitle(entry.name)}。`,
+        description: `将从实例 ${props.instance.name} 中删除 ${entry.title}。`,
         actions: [
           { id: "cancel", label: "取消", role: "cancel" },
           { id: "remove", label: "移除", role: "destructive" },
@@ -256,7 +260,7 @@ export function ModsPage(props: { instance: Instance; onBack: () => void; onChan
         <Text testID="mods-notice" style={{ fontSize: 11, color: token("primary") }}>{notice()}</Text>
       ) : (
         <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
-          启用状态由文件名控制：.jar 启用，.jar.disabled 禁用；更改在下次启动游戏时生效。
+          名称、版本与图标读取自各模组 jar 自带的描述；启用状态在下次启动游戏时生效。
         </Text>
       )}
 
