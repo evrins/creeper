@@ -1,0 +1,414 @@
+import { computed, effect, Image, resource, Scroll, signal, Text, token, View } from "nsh";
+import { AlertDialog, Input, type AlertDialogResult } from "nsh/base";
+import type { Instance } from "../minecraft";
+import {
+  CONTENT_KINDS,
+  formatDownloads,
+  installProjectVersion,
+  listWorlds,
+  loaderOf,
+  pickProjectVersion,
+  projectVersions,
+  searchProjects,
+  type ContentKind,
+  type ModrinthHit,
+} from "../modrinth";
+import { Badge, CreeperFace, message } from "../ui";
+
+export function DiscoverPage(props: { instances: Instance[]; defaultIndex: number; onBack: () => void }) {
+  const request = signal<{ kind: ContentKind; query: string; nonce: number }>({ kind: "modpack", query: "", nonce: 0 });
+  const search = resource(
+    () => request(),
+    (source, info) => searchProjects(source.kind, source.query, info.signal),
+  );
+  const chosenInstance = signal(props.defaultIndex);
+  const target = computed(() => props.instances[chosenInstance()] ?? props.instances[0] ?? null);
+  const worlds = resource(
+    () => target()?.path ?? null,
+    async (path) => ({ path, names: await listWorlds(path) }),
+  );
+  const worldNames = computed(() => {
+    const data = worlds();
+    const instance = target();
+    return data && instance && data.path === instance.path ? data.names : [];
+  });
+  effect(() => {
+    const count = props.instances.length;
+    if (chosenInstance() >= count) chosenInstance.set(Math.max(0, count - 1));
+  });
+  const kind = computed(() => request().kind);
+  const draft = signal("");
+  const chosenWorld = signal<string | null>(null);
+  const pending = signal<string | null>(null);
+  const notice = signal<string | null>(null);
+  const problem = signal<string | null>(null);
+  const hits = computed(() => search()?.hits ?? []);
+  const loading = computed(() => search.state() === "unresolved" || search.state() === "pending");
+  const world = computed(() => {
+    const list = worldNames();
+    const chosen = chosenWorld();
+    return chosen !== null && list.includes(chosen) ? chosen : list[0] ?? null;
+  });
+  const label = computed(() => CONTENT_KINDS.find((entry) => entry.kind === kind())?.label ?? "");
+  const game = computed(() => target());
+
+  function changeKind(next: ContentKind) {
+    request.update((previous) => ({ kind: next, query: "", nonce: previous.nonce + 1 }));
+    draft.set("");
+    notice.set(null);
+    problem.set(null);
+  }
+
+  function submitSearch() {
+    const value = draft().trim();
+    request.update((previous) => ({ kind: previous.kind, query: value, nonce: previous.nonce + 1 }));
+    notice.set(null);
+    problem.set(null);
+  }
+
+  async function install(hit: ModrinthHit) {
+    if (pending() !== null) return;
+    const instance = game();
+    if (!instance) {
+      problem.set("请先选择一个游戏实例。");
+      return;
+    }
+    const selected = kind();
+    const loader = loaderOf(instance.loader);
+    let targetWorld: string | null = null;
+    if (selected === "datapack" || selected === "world") {
+      targetWorld = world();
+      if (selected === "datapack" && targetWorld === null) {
+        problem.set("该实例还没有世界，无法安装数据包。");
+        return;
+      }
+    }
+    if (selected === "modpack") {
+      let answer: AlertDialogResult;
+      try {
+        answer = await AlertDialog.show({
+          title: "安装整合包",
+          description: `将把 ${hit.title} 的文件写入实例 ${instance.name}，同名的模组和配置会被覆盖。`,
+          actions: [
+            { id: "cancel", label: "取消", role: "cancel" },
+            { id: "install", label: "安装", role: "destructive" },
+          ],
+        });
+      } catch (failure) {
+        problem.set(message(failure));
+        return;
+      }
+      if (answer.action !== "install") return;
+    }
+    pending.set(hit.id);
+    notice.set(null);
+    problem.set(null);
+    try {
+      const versions = await projectVersions(hit.id);
+      const version = pickProjectVersion(versions, selected, instance.gameVersion, loader);
+      if (!version) {
+        problem.set(
+          selected === "mod" || selected === "modpack"
+            ? `没有兼容 Minecraft ${instance.gameVersion}${loader ? ` · ${loader}` : ""} 的版本`
+            : "没有可安装的版本",
+        );
+        return;
+      }
+      const result = await installProjectVersion(instance.path, selected, version, {
+        world: targetWorld,
+        folder: hit.slug,
+      });
+      notice.set(`已将 ${hit.title} 安装到 ${result.path}`);
+      if (instance.path === target()?.path) worlds.refetch();
+    } catch (failure) {
+      problem.set(message(failure));
+    } finally {
+      pending.set(null);
+    }
+  }
+
+  return (
+    <View style={{ flex: 1, paddingHorizontal: 30, paddingVertical: 26, gap: 14 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <View
+          testID="discover-back"
+          role="button"
+          accessibilityLabel="返回实例"
+          onPress={props.onBack}
+          hoverStyle={{ backgroundColor: token("muted") }}
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 10,
+            alignItems: "center",
+            justifyContent: "center",
+            borderWidth: 1,
+            borderColor: token("border"),
+            backgroundColor: token("background"),
+          }}
+        >
+          <Text style={{ fontSize: 16, fontWeight: 600, color: token("foreground") }}>←</Text>
+        </View>
+        <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Text style={{ fontSize: 25, fontWeight: 700, color: token("foreground") }}>发现</Text>
+            <Badge>Modrinth</Badge>
+          </View>
+          <Text style={{ fontSize: 11, color: token("muted-foreground"), numberOfLines: 1 }}>
+            {game() ? `${game()!.name} · Minecraft ${game()!.gameVersion} · ${game()!.loader}` : "选择一个游戏实例来安装内容"}
+          </Text>
+        </View>
+      </View>
+
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>安装到</Text>
+        {props.instances.length === 0 ? (
+          <Text style={{ fontSize: 11, color: token("muted-foreground") }}>没有可用的游戏实例，请先在设置中添加游戏目录。</Text>
+        ) : (
+          props.instances.map((entry, index) => {
+            const current = index === chosenInstance();
+            return (
+              <View
+                testID={`discover-instance:${entry.folder}`}
+                role="button"
+                accessibilityLabel={`安装到 ${entry.name}`}
+                accessibilityState={{ selected: current }}
+                onPress={() => chosenInstance.set(index)}
+                hoverStyle={{ backgroundColor: token("muted") }}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: current ? token("primary") : token("border"),
+                  backgroundColor: current ? token("secondary") : token("background"),
+                }}
+              >
+                <Text style={{ fontSize: 10, fontWeight: 600, color: current ? token("foreground") : token("muted-foreground") }}>
+                  {`${entry.name} · ${entry.gameVersion}`}
+                </Text>
+              </View>
+            );
+          })
+        )}
+      </View>
+
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Input
+          testID="discover-search"
+          accessibilityLabel="搜索 Modrinth"
+          value={draft()}
+          placeholder="搜索整合包、模组、世界、资源包、光影、数据包"
+          autoCapitalize="none"
+          autoCorrect={false}
+          onChange={(event) => draft.set(event.value)}
+          onSubmit={submitSearch}
+          style={{
+            flex: 1,
+            height: 40,
+            paddingHorizontal: 13,
+            fontSize: 13,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: token("input"),
+            backgroundColor: token("background"),
+            color: token("foreground"),
+          }}
+        />
+        <View
+          testID="discover-submit"
+          role="button"
+          accessibilityLabel="搜索"
+          onPress={submitSearch}
+          hoverStyle={{ backgroundColor: token("ring") }}
+          style={{
+            height: 40,
+            paddingHorizontal: 20,
+            borderRadius: 10,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: token("primary"),
+          }}
+        >
+          <Text style={{ fontSize: 12, fontWeight: 700, color: token("primary-foreground") }}>搜索</Text>
+        </View>
+      </View>
+
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {CONTENT_KINDS.map((entry) => {
+          const current = entry.kind === kind();
+          return (
+            <View
+              testID={`discover-kind:${entry.kind}`}
+              role="button"
+              accessibilityLabel={entry.label}
+              accessibilityState={{ selected: current }}
+              onPress={() => changeKind(entry.kind)}
+              hoverStyle={{ backgroundColor: token("muted") }}
+              style={{
+                paddingHorizontal: 13,
+                paddingVertical: 7,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: current ? token("primary") : token("border"),
+                backgroundColor: current ? token("secondary") : token("background"),
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: 600, color: current ? token("foreground") : token("muted-foreground") }}>
+                {entry.label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+
+      {kind() === "datapack" || kind() === "world" ? (
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>安装到世界</Text>
+          {worldNames().length === 0 ? (
+            <Text style={{ fontSize: 11, color: token("muted-foreground") }}>此实例还没有世界，先在游戏中创建一个。</Text>
+          ) : (
+            worldNames().map((name) => {
+              const current = name === world();
+              return (
+                <View
+                  testID={`discover-world:${name}`}
+                  role="button"
+                  accessibilityLabel={`世界 ${name}`}
+                  accessibilityState={{ selected: current }}
+                  onPress={() => chosenWorld.set(name)}
+                  hoverStyle={{ backgroundColor: token("muted") }}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: current ? token("primary") : token("border"),
+                    backgroundColor: current ? token("secondary") : token("background"),
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: 600, color: current ? token("foreground") : token("muted-foreground") }}>
+                    {name}
+                  </Text>
+                </View>
+              );
+            })
+          )}
+        </View>
+      ) : null}
+
+      {problem() ? (
+        <Text testID="discover-error" style={{ fontSize: 11, color: token("destructive") }}>{problem()}</Text>
+      ) : notice() ? (
+        <Text testID="discover-notice" style={{ fontSize: 11, color: token("primary"), numberOfLines: 2 }}>{notice()}</Text>
+      ) : (
+        <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
+          {kind() === "world"
+            ? "Modrinth 没有独立的世界存档分类：此处列出 worldgen 世界生成内容，jar 装为模组，含 level.dat 的 zip 装为世界，其他 zip 装为所选世界的数据包。"
+            : game()
+              ? `内容来自 Modrinth，${label()}会下载到 ${game()!.path}`
+              : "内容来自 Modrinth；选择上方的一个游戏实例后即可安装。"}
+        </Text>
+      )}
+
+      <Scroll testID="discover-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 8 }}>
+        {loading() ? (
+          <Text style={{ paddingVertical: 12, fontSize: 12, color: token("muted-foreground") }}>正在搜索 Modrinth…</Text>
+        ) : search.error() ? (
+          <Text testID="discover-search-error" style={{ paddingVertical: 12, fontSize: 12, color: token("destructive") }}>
+            {message(search.error())}
+          </Text>
+        ) : hits().length === 0 ? (
+          <View
+            style={{
+              alignItems: "center",
+              gap: 8,
+              padding: 36,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: token("border"),
+              backgroundColor: token("card"),
+            }}
+          >
+            <CreeperFace size={34} />
+            <Text style={{ fontSize: 14, fontWeight: 600, color: token("foreground") }}>没有找到内容</Text>
+            <Text style={{ fontSize: 11, color: token("muted-foreground") }}>换一个关键词，或选择其他分类。</Text>
+          </View>
+        ) : (
+          hits().map((hit) => {
+            const busy = pending() === hit.id;
+            return (
+              <View
+                testID={`discover:${hit.slug}`}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  padding: 12,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: token("border"),
+                  backgroundColor: token("card"),
+                  opacity: pending() !== null && !busy ? 0.55 : 1,
+                }}
+              >
+                {hit.iconUrl ? (
+                  <Image
+                    src={hit.iconUrl}
+                    style={{ width: 44, height: 44, borderRadius: 11, backgroundColor: token("secondary") }}
+                  />
+                ) : (
+                  <View
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 11,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: token("secondary"),
+                    }}
+                  >
+                    <CreeperFace size={32} />
+                  </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Text style={{ fontSize: 14, fontWeight: 700, color: token("foreground"), numberOfLines: 1 }}>{hit.title}</Text>
+                    <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{`${formatDownloads(hit.downloads)} 次下载`}</Text>
+                    {game() && hit.versions.includes(game()!.gameVersion) ? (
+                      <Text style={{ fontSize: 10, fontWeight: 600, color: token("primary") }}>{`兼容 ${game()!.gameVersion}`}</Text>
+                    ) : null}
+                  </View>
+                  <Text style={{ fontSize: 10, color: token("muted-foreground"), numberOfLines: 1 }}>
+                    {`${hit.author || "未知作者"}${hit.categories.length > 0 ? ` · ${hit.categories.slice(0, 3).join(" / ")}` : ""}`}
+                  </Text>
+                  <Text style={{ fontSize: 11, lineHeight: 15, color: token("foreground"), numberOfLines: 2 }}>{hit.description}</Text>
+                </View>
+                <View
+                  testID={`discover-install:${hit.slug}`}
+                  role="button"
+                  accessibilityLabel={`安装 ${hit.title}`}
+                  accessibilityState={{ disabled: pending() !== null }}
+                  onPress={() => void install(hit)}
+                  hoverStyle={pending() === null ? { backgroundColor: token("ring") } : undefined}
+                  style={{
+                    height: 34,
+                    paddingHorizontal: 14,
+                    borderRadius: 9,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: token("primary"),
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: 700, color: token("primary-foreground") }}>
+                    {busy ? "下载中…" : "安装"}
+                  </Text>
+                </View>
+              </View>
+            );
+          })
+        )}
+      </Scroll>
+    </View>
+  );
+}

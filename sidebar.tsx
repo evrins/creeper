@@ -1,0 +1,212 @@
+import { Scroll, Text, token, View } from "nsh";
+import type { Instance } from "./minecraft";
+import { CreeperFace } from "./ui";
+
+function InstanceRow(props: {
+  instance: Instance;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <View
+      testID={`instance:${props.instance.folder}`}
+      role="button"
+      accessibilityLabel={`实例 ${props.instance.name}`}
+      accessibilityState={{ selected: props.active }}
+      onPress={props.onPress}
+      hoverStyle={{ backgroundColor: token("sidebar-accent") }}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 11,
+        paddingVertical: 11,
+        paddingHorizontal: 14,
+        marginHorizontal: 8,
+        borderRadius: 10,
+        backgroundColor: props.active ? token("sidebar-accent") : "transparent",
+      }}
+    >
+      <CreeperFace size={props.active ? 28 : 24} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text
+          style={{
+            fontSize: 13,
+            fontWeight: 600,
+            color: token("sidebar-accent-foreground"),
+          }}
+        >
+          {props.instance.name}
+        </Text>
+        <Text style={{ fontSize: 11, color: token("muted-foreground") }}>
+          {`${props.instance.gameVersion} · ${props.instance.mods} 个模组`}
+        </Text>
+      </View>
+      {props.active ? <View style={{ width: 3, height: 16, borderRadius: 2, backgroundColor: token("primary") }} /> : null}
+    </View>
+  );
+}
+
+export function Sidebar(props: {
+  instances: Instance[];
+  selected: number;
+  onSelect: (index: number) => void;
+  loading: boolean;
+  error: string | null;
+  settingsOpen: boolean;
+  discoverOpen: boolean;
+  installOpen: boolean;
+  onSettings: () => void;
+  onDiscover: () => void;
+  onInstall: () => void;
+}) {
+  return (
+    <View
+      style={{
+        width: 252,
+        backgroundColor: token("sidebar"),
+        borderRightWidth: 1,
+        borderColor: token("sidebar-border"),
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 18, paddingVertical: 18 }}>
+        <CreeperFace size={30} />
+        <View style={{ gap: 1 }}>
+          <Text style={{ fontSize: 15, fontWeight: 700, color: token("foreground") }}>Creeper</Text>
+          <Text style={{ fontSize: 10, fontWeight: 600, color: token("muted-foreground") }}>MINECRAFT LAUNCHER</Text>
+        </View>
+      </View>
+      <View style={{ height: 1, backgroundColor: token("sidebar-border") }} />
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingTop: 18, paddingBottom: 8 }}>
+        <Text style={{ fontSize: 11, fontWeight: 700, color: token("muted-foreground") }}>实例</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={{ fontSize: 11, color: token("muted-foreground") }}>{props.instances.length > 0 ? `${props.instances.length}` : ""}</Text>
+          <View
+            testID="install"
+            role="button"
+            accessibilityLabel="安装游戏实例"
+            accessibilityState={{ selected: props.installOpen }}
+            onPress={props.onInstall}
+            hoverStyle={{ backgroundColor: token("sidebar-accent") }}
+            style={{
+              width: 20,
+              height: 20,
+              borderRadius: 6,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: props.installOpen ? token("secondary") : "transparent",
+            }}
+          >
+            <Text style={{ fontSize: 14, fontWeight: 700, color: token("primary") }}>+</Text>
+          </View>
+        </View>
+      </View>
+      <Scroll style={{ flex: 1 }} contentStyle={{ paddingBottom: 10, gap: 1 }}>
+        {props.loading ? (
+          <Text style={{ paddingHorizontal: 18, paddingVertical: 12, fontSize: 12, color: token("muted-foreground") }}>正在读取实例…</Text>
+        ) : props.error ? (
+          <Text style={{ paddingHorizontal: 18, paddingVertical: 12, fontSize: 12, color: token("destructive") }}>{props.error}</Text>
+        ) : props.instances.length === 0 ? (
+          <View style={{ paddingHorizontal: 18, paddingVertical: 12, gap: 8 }}>
+            <Text style={{ fontSize: 12, color: token("muted-foreground") }}>未找到游戏实例</Text>
+            <View
+              testID="install-first"
+              role="button"
+              accessibilityLabel="安装游戏实例"
+              onPress={props.onInstall}
+              hoverStyle={{ backgroundColor: token("muted") }}
+              style={{
+                height: 30,
+                borderRadius: 8,
+                alignItems: "center",
+                justifyContent: "center",
+                borderWidth: 1,
+                borderColor: token("border"),
+                backgroundColor: token("background"),
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>安装游戏实例</Text>
+            </View>
+          </View>
+        ) : (
+          props.instances.map((instance, index) => (
+            <InstanceRow
+              instance={instance}
+              active={index === props.selected}
+              onPress={() => props.onSelect(index)}
+            />
+          ))
+        )}
+      </Scroll>
+      <View style={{ padding: 8, gap: 2, borderTopWidth: 1, borderColor: token("sidebar-border") }}>
+        <View
+          testID="discover"
+          role="button"
+          accessibilityLabel="发现"
+          accessibilityState={{ selected: props.discoverOpen }}
+          onPress={props.onDiscover}
+          hoverStyle={{ backgroundColor: token("sidebar-accent") }}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            paddingVertical: 10,
+            paddingHorizontal: 14,
+            borderRadius: 10,
+            backgroundColor: props.discoverOpen ? token("sidebar-accent") : "transparent",
+          }}
+        >
+          <View
+            style={{
+              width: 18,
+              height: 18,
+              borderRadius: 5,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: token("secondary"),
+            }}
+          >
+            <Text style={{ fontSize: 10, fontWeight: 700, color: token("primary") }}>⌕</Text>
+          </View>
+          <Text style={{ flex: 1, fontSize: 13, fontWeight: 600, color: token("sidebar-accent-foreground") }}>发现</Text>
+          {props.discoverOpen ? <View style={{ width: 3, height: 16, borderRadius: 2, backgroundColor: token("primary") }} /> : null}
+        </View>
+        <View
+          testID="settings"
+          role="button"
+          accessibilityLabel="设置"
+          accessibilityState={{ selected: props.settingsOpen }}
+          onPress={props.onSettings}
+          hoverStyle={{ backgroundColor: token("sidebar-accent") }}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            paddingVertical: 10,
+            paddingHorizontal: 14,
+            borderRadius: 10,
+            backgroundColor: props.settingsOpen ? token("sidebar-accent") : "transparent",
+          }}
+        >
+          <View
+            style={{
+              width: 18,
+              height: 18,
+              borderRadius: 5,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: token("secondary"),
+            }}
+          >
+            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: token("primary") }} />
+          </View>
+          <Text style={{ flex: 1, fontSize: 13, fontWeight: 600, color: token("sidebar-accent-foreground") }}>设置</Text>
+          {props.settingsOpen ? <View style={{ width: 3, height: 16, borderRadius: 2, backgroundColor: token("primary") }} /> : null}
+        </View>
+      </View>
+      <View style={{ gap: 4, paddingHorizontal: 16, paddingBottom: 14 }}>
+        <Text style={{ fontSize: 11, color: token("muted-foreground") }}>离线与微软账号</Text>
+        <Text style={{ fontSize: 10, color: token("muted-foreground") }}>从多个游戏目录读取 versions、libraries 和 assets</Text>
+      </View>
+    </View>
+  );
+}
