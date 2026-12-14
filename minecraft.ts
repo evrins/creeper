@@ -236,10 +236,18 @@ async function readPlayers(instancePath: string): Promise<Player[]> {
   }
 }
 
+const MODS_DIRECTORY = "mods";
+const MOD_EXTENSION = ".jar";
+const DISABLED_EXTENSION = ".jar.disabled";
+
+function isModName(name: string): boolean {
+  return !name.startsWith(".") && (name.endsWith(MOD_EXTENSION) || name.endsWith(DISABLED_EXTENSION));
+}
+
 async function readMods(instancePath: string): Promise<number> {
   try {
-    const entries = await fs.readdir(instanceDir(instancePath, "mods"));
-    return entries.filter((name) => name.endsWith(".jar")).length;
+    const entries = await fs.readdir(instanceDir(instancePath, MODS_DIRECTORY));
+    return entries.filter((name) => isModName(name) && name.endsWith(MOD_EXTENSION)).length;
   } catch {
     return 0;
   }
@@ -381,6 +389,103 @@ export async function discoverInstances(roots: string[] = [DEFAULT_GAME_ROOT]): 
   return perRoot
     .flat()
     .sort((a, b) => b.playTimeMs - a.playTimeMs || a.name.localeCompare(b.name));
+}
+
+/** A mod file in an instance's `mods/` folder, enabled when it ends in `.jar`. */
+export interface ModEntry {
+  /** Its file name, as `mods/` holds it. */
+  name: string;
+  path: string;
+  enabled: boolean;
+  size: number;
+  /** When it was last modified, in epoch milliseconds. */
+  modifiedMs: number;
+}
+
+/** A `.jar` about to be copied into an instance's `mods/` folder. */
+export interface ModFile {
+  name: string;
+  data: Uint8Array;
+}
+
+/** An instance's mod files, enabled and disabled, by name; none without a mods folder. */
+export async function listMods(instancePath: string): Promise<ModEntry[]> {
+  const directory = instanceDir(instancePath, MODS_DIRECTORY);
+  let names: string[];
+  try {
+    names = await fs.readdir(directory);
+  } catch {
+    return [];
+  }
+  const mods = await Promise.all(
+    names.filter(isModName).map(async (name): Promise<ModEntry | null> => {
+      const path = inDirectory(directory, name);
+      try {
+        const info = await fs.stat(path);
+        if (!info.isFile()) return null;
+        return {
+          name,
+          path,
+          enabled: name.endsWith(MOD_EXTENSION),
+          size: info.size,
+          modifiedMs: info.mtimeMs,
+        };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return mods
+    .filter((entry): entry is ModEntry => entry !== null)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Enables or disables a mod by its file name, refusing to overwrite another file. */
+export async function setModEnabled(mod: ModEntry, enabled: boolean): Promise<ModEntry> {
+  if (!isModName(mod.name)) throw new Error(`${mod.name} 不是模组文件`);
+  if (mod.enabled === enabled) return mod;
+  const name = enabled ? mod.name.slice(0, -".disabled".length) : `${mod.name}.disabled`;
+  const directory = mod.path.slice(0, Math.max(0, mod.path.lastIndexOf("/")));
+  const path = inDirectory(directory, name);
+  if (await exists(path)) throw new Error(`已存在 ${name}，无法${enabled ? "启用" : "禁用"}`);
+  await fs.rename(mod.path, path);
+  const info = await fs.stat(path);
+  return { name, path, enabled, size: info.size, modifiedMs: info.mtimeMs };
+}
+
+/** Deletes a mod file from the instance. */
+export async function removeMod(mod: ModEntry): Promise<void> {
+  if (!isModName(mod.name)) throw new Error(`${mod.name} 不是模组文件`);
+  await fs.unlink(mod.path);
+}
+
+/**
+ * Copies `.jar` files into an instance's `mods/` folder, creating it when
+ * missing. Nothing is written unless every file is a new `.jar`.
+ */
+export async function installMods(instancePath: string, files: ModFile[]): Promise<number> {
+  const directory = instanceDir(instancePath, MODS_DIRECTORY);
+  const names: string[] = [];
+  for (const file of files) {
+    const name = file.name.split(/[\\/]/).pop() ?? "";
+    if (!name.endsWith(MOD_EXTENSION) || name === MOD_EXTENSION) {
+      throw new Error(`${file.name} 不是 .jar 模组文件`);
+    }
+    if (names.includes(name)) throw new Error(`重复选择了 ${name}`);
+    const path = inDirectory(directory, name);
+    if ((await exists(path)) || (await exists(`${path}.disabled`))) throw new Error(`${name} 已存在于该实例`);
+    names.push(name);
+  }
+  await fs.mkdir(directory, { recursive: true });
+  await Promise.all(files.map((file, index) => fs.writeFile(inDirectory(directory, names[index]), file.data)));
+  return files.length;
+}
+
+/** "820 B", "1.2 KB", or "3.4 MB". */
+export function formatModSize(bytes: number): string {
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export function formatPlayTime(ms: number): string {

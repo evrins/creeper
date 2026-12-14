@@ -27,6 +27,7 @@
         "resources.download.minecraft.net"
       ]
     },
+    "picker": true,
     "fs": {
       "read": [
         "/"
