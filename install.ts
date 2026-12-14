@@ -10,6 +10,7 @@ import { MAX_WRITE_BYTES, readZip, relativePath } from "./archive";
 import {
   libraryArtifactPath,
   platformDir,
+  removeTree,
   supportedHere,
   type Artifact,
   type Library,
@@ -161,21 +162,6 @@ async function inPool<T>(items: T[], worker: (item: T) => Promise<void>): Promis
     }
   });
   await Promise.all(runners);
-}
-
-async function removeTree(path: string): Promise<void> {
-  let entries: { name: string; isDirectory(): boolean }[];
-  try {
-    entries = await fs.readdir(path, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  await Promise.all(
-    entries.map((entry) =>
-      entry.isDirectory() ? removeTree(`${path}/${entry.name}`) : fs.unlink(`${path}/${entry.name}`),
-    ),
-  );
-  await fs.rmdir(path);
 }
 
 /** A path an instance name may use: one folder under versions/, not hidden. */

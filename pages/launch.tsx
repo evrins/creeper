@@ -14,6 +14,9 @@ export function MainContent(props: {
   window: LaunchWindow;
   status: Status;
   canLaunch: boolean;
+  canDelete: boolean;
+  deleting: boolean;
+  onDelete: () => void;
   logs: string[];
   onLaunch: () => void;
   onStop: () => void;
@@ -201,6 +204,30 @@ export function MainContent(props: {
             }}
           >
             <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>管理模组</Text>
+          </View>
+          <View
+            testID="delete-instance"
+            role="button"
+            accessibilityLabel={`删除实例 ${game().name}`}
+            accessibilityState={{ disabled: !props.canDelete }}
+            onPress={() => {
+              if (props.canDelete) props.onDelete();
+            }}
+            hoverStyle={props.canDelete ? { backgroundColor: token("muted") } : undefined}
+            style={{
+              height: 34,
+              borderRadius: 9,
+              alignItems: "center",
+              justifyContent: "center",
+              borderWidth: 1,
+              borderColor: token("border"),
+              backgroundColor: token("background"),
+              opacity: props.canDelete ? 1 : 0.45,
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: 600, color: token("destructive") }}>
+              {props.deleting ? "正在删除…" : "删除实例"}
+            </Text>
           </View>
           <View style={{ height: 1, backgroundColor: token("border") }} />
           <Text style={{ fontSize: 10, color: token("muted-foreground") }}>复用目录</Text>

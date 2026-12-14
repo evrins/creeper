@@ -1,4 +1,5 @@
 import { computed, effect, mount, resource, signal, Storage, Text, token, View, type ScrollRef } from "nsh";
+import { AlertDialog, type AlertDialogResult } from "nsh/base";
 import process, { type ChildProcess } from "process";
 import {
   accountKey,
@@ -23,6 +24,7 @@ import {
   parseWindowPx,
   planLaunch,
   playerUuid,
+  removeInstance,
   systemMemoryMb,
   validateInstance,
   type Instance,
@@ -90,6 +92,7 @@ function App() {
   const modsOpen = signal(false);
   const discoverOpen = signal(false);
   const installOpen = signal(false);
+  const deleting = signal(false);
   const pendingSelectFolder = signal<string | null>(null);
   const chosenMemory = signal<number | null>(null);
   const chosenWindow = signal<LaunchWindow | null>(null);
@@ -328,6 +331,40 @@ function App() {
     child.kill();
   }
 
+  async function deleteGame(game: Instance) {
+    if (busy() || deleting()) return;
+    let answer: AlertDialogResult;
+    try {
+      answer = await AlertDialog.show({
+        title: "删除游戏实例",
+        description: `将永久删除实例 ${game.name} 的整个游戏目录，包括其中的世界、模组和设置。\n${game.path}`,
+        actions: [
+          { id: "cancel", label: "取消", role: "cancel" },
+          { id: "delete", label: "删除", role: "destructive" },
+        ],
+      });
+    } catch (problem) {
+      push(`删除失败：${message(problem)}`);
+      return;
+    }
+    if (answer.action !== "delete") return;
+    deleting.set(true);
+    try {
+      await removeInstance(game);
+      logs.set([]);
+      status.set("idle");
+      boot.refetch();
+    } catch (problem) {
+      await AlertDialog.show({
+        title: "删除失败",
+        description: message(problem),
+        actions: [{ id: "ok", label: "好", role: "cancel" }],
+      }).catch(() => undefined);
+    } finally {
+      deleting.set(false);
+    }
+  }
+
   async function launch() {
     if (!canLaunch()) return;
     const game = instance();
@@ -483,6 +520,9 @@ function App() {
             window={window()}
             status={status()}
             canLaunch={canLaunch()}
+            canDelete={!busy() && !deleting()}
+            deleting={deleting()}
+            onDelete={() => void deleteGame(instance()!)}
             logs={logs()}
             onLaunch={launch}
             onStop={stop}

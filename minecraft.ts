@@ -1,7 +1,8 @@
 // Reads the instance files a launcher keeps: versions/<instance> is the
 // instance's game directory, and libraries, assets and extracted natives sit
-// beside versions/. Installs another version under versions/ (install.ts) and
-// edits an instance's mods folder; otherwise nothing is written.
+// beside versions/. Installs another version under versions/ (install.ts),
+// edits an instance's mods folder and deletes instances; otherwise nothing is
+// written.
 import { createHash, randomUUID } from "crypto";
 import fs from "fs/promises";
 import os from "os";
@@ -471,6 +472,39 @@ export async function setModEnabled(mod: ModEntry, enabled: boolean): Promise<Mo
 export async function removeMod(mod: ModEntry): Promise<void> {
   if (!isModName(mod.name)) throw new Error(`${mod.name} 不是模组文件`);
   await fs.unlink(mod.path);
+}
+
+/** Removes a directory and everything below it; a missing path is already gone. */
+export async function removeTree(path: string): Promise<void> {
+  let entries: { name: string; isDirectory(): boolean }[];
+  try {
+    entries = await fs.readdir(path, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  await Promise.all(
+    entries.map((entry) =>
+      entry.isDirectory() ? removeTree(inDirectory(path, entry.name)) : fs.unlink(inDirectory(path, entry.name)),
+    ),
+  );
+  await fs.rmdir(path);
+}
+
+/**
+ * Deletes an instance's game directory, worlds, mods and settings included.
+ * Refuses any folder that is not one directly under its game root's versions/.
+ */
+export async function removeInstance(instance: Instance): Promise<void> {
+  const expected = inDirectory(inDirectory(instance.root, "versions"), instance.folder);
+  if (
+    instance.folder === "" ||
+    instance.folder.startsWith(".") ||
+    instance.folder.includes("/") ||
+    instance.path !== expected
+  ) {
+    throw new Error(`拒绝删除 ${instance.path}`);
+  }
+  await removeTree(instance.path);
 }
 
 /**

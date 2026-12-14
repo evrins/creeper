@@ -394,6 +394,58 @@ test("manages an instance's mods", async () => {
   }
 });
 
+test("deletes an instance and its game directory", async () => {
+  const root = `${os.homedir()}/.creeper-test-delete-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const deleted = `${root}/versions/Delete Me`;
+  const kept = `${root}/versions/Keep Me`;
+  try {
+    for (const folder of ["Delete Me", "Keep Me"]) {
+      const instance = `${root}/versions/${folder}`;
+      await fs.mkdir(instance, { recursive: true });
+      await fs.writeFile(
+        `${instance}/${folder}.json`,
+        JSON.stringify({
+          id: folder,
+          type: "release",
+          mainClass: "net.minecraft.client.main.Main",
+          javaVersion: { majorVersion: 21 },
+          libraries: [],
+          arguments: { game: [], jvm: [] },
+        }),
+      );
+    }
+    await fs.mkdir(`${deleted}/saves/world`, { recursive: true });
+    await fs.writeFile(`${deleted}/saves/world/level.dat`, new Uint8Array([1, 2, 3]));
+
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+    });
+    await screen.waitFor("id:instance:Delete Me");
+    await screen.press("id:instance:Delete Me");
+    await screen.waitFor("id:delete-instance");
+
+    screen.onDialog(() => "取消");
+    await screen.press("id:delete-instance");
+    await screen.waitUntil(() => screen.dialogs().length === 1);
+    expect(screen.dialogs()[0]).toMatchObject({ title: "删除游戏实例", buttons: ["取消", "删除"] });
+    expect(screen.dialogs()[0].message).toContain(deleted);
+    expect(await fs.exists(deleted)).toBe(true);
+
+    screen.onDialog(() => "删除");
+    await screen.press("id:delete-instance");
+    await screen.waitUntil(() => !screen.shows("id:instance:Delete Me"));
+    expect(await fs.exists(deleted)).toBe(false);
+    expect(await fs.exists(`${kept}/Keep Me.json`)).toBe(true);
+    await screen.waitFor("text:Keep Me");
+    await screen.waitUntil(() => screen.accessibility("id:instance:Keep Me")?.selected === true);
+  } finally {
+    await removeTree(root);
+  }
+});
+
 test("saves the heap the slider picks", async () => {
   const screen = await app();
   await screen.press("id:settings");
