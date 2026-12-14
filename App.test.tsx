@@ -422,6 +422,78 @@ test("manages an instance's mods", async () => {
   }
 });
 
+test("renames an instance's folder and metadata", async () => {
+  const root = await modFixture();
+  const before = `${root}/versions/Mods Test`;
+  const after = `${root}/versions/Renamed Test`;
+  await fs.mkdir(`${root}/versions/Taken`, { recursive: true });
+  await fs.writeFile(`${before}/Mods Test.jar`, new Uint8Array([1, 2, 3]));
+  const versionConfig = JSON.parse(await fs.readFile(`${before}/Mods Test.json`, "utf8"));
+  await fs.writeFile(`${before}/Mods Test.json`, JSON.stringify({ ...versionConfig, jar: "Mods Test" }));
+  await fs.writeFile(
+    `${before}/sjmclcfg.json`,
+    JSON.stringify({ id: "APP_DATA_SUBDIR:Mods Test", name: "Mods Test", playTime: 123, versionPath: before }),
+  );
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+    });
+    await screen.waitFor("id:instance:Mods Test");
+    await screen.press("id:instance:Mods Test");
+    await screen.waitFor("id:rename-instance");
+    await screen.press("id:rename-instance");
+    await screen.waitFor("id:rename-input");
+
+    await screen.clear("id:rename-input");
+    await screen.type("id:rename-input", "Taken");
+    await screen.press("id:rename-save");
+    await screen.waitFor("id:rename-error");
+    expect(screen.texts()).toContain("实例 Taken 已存在");
+    expect(await fs.exists(before)).toBe(true);
+
+    await screen.clear("id:rename-input");
+    await screen.type("id:rename-input", "bad/name");
+    await screen.press("id:rename-save");
+    await screen.waitUntil(() => screen.texts().includes("实例名称不能包含 /、\\ 或 :"));
+
+    await screen.clear("id:rename-input");
+    await screen.press("id:rename-save");
+    await screen.waitUntil(() => screen.texts().includes("请输入实例名称"));
+
+    await screen.clear("id:rename-input");
+    await screen.type("id:rename-input", "renamed test");
+    await screen.press("id:rename-save");
+    await screen.waitFor("id:instance:renamed test");
+    await screen.press("id:rename-instance");
+    await screen.waitFor("id:rename-input");
+    await screen.clear("id:rename-input");
+    await screen.type("id:rename-input", "Renamed Test");
+    await screen.press("id:rename-save");
+    await screen.waitFor("id:instance:Renamed Test", { timeout: 5000 });
+    await screen.waitUntil(() => screen.accessibility("id:instance:Renamed Test")?.selected === true);
+
+    expect(await fs.exists(before)).toBe(false);
+    expect(await fs.exists(`${after}/Renamed Test.json`)).toBe(true);
+    expect(await fs.exists(`${after}/Renamed Test.jar`)).toBe(true);
+    expect(await fs.readFile(`${after}/Renamed Test.jar`)).toEqual(new Uint8Array([1, 2, 3]));
+    const version = JSON.parse(await fs.readFile(`${after}/Renamed Test.json`, "utf8"));
+    expect(version.id).toBe("Renamed Test");
+    expect(version.jar).toBe("Renamed Test");
+    const settings = JSON.parse(await fs.readFile(`${after}/sjmclcfg.json`, "utf8"));
+    expect(settings).toMatchObject({
+      id: "APP_DATA_SUBDIR:Renamed Test",
+      name: "Renamed Test",
+      versionPath: after,
+      playTime: 123,
+    });
+  } finally {
+    await removeTree(root);
+  }
+});
+
 test("reads a mod jar's own name, version and icon", () => {
   const encoder = new TextEncoder();
   const fabric = readModJar(

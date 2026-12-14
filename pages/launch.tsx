@@ -1,4 +1,5 @@
-import { computed, Text, token, View, type ScrollRef } from "nsh";
+import { computed, signal, Text, token, View, type ScrollRef } from "nsh";
+import { Input } from "nsh/base";
 import { accountKey, type Account } from "../accounts";
 import { formatMemoryMb, formatPlayTime, type Instance, type LaunchWindow } from "../minecraft";
 import { Badge, CreeperFace, Dot, InfoRow, LogConsole, StatusPill, type Status } from "../ui";
@@ -17,6 +18,7 @@ export function MainContent(props: {
   canDelete: boolean;
   deleting: boolean;
   onDelete: () => void;
+  onRename: (name: string) => Promise<string | null>;
   logs: string[];
   onLaunch: () => void;
   onStop: () => void;
@@ -26,6 +28,36 @@ export function MainContent(props: {
   const game = computed(() => props.instance);
   const running = computed(() => props.status === "running");
   const failed = computed(() => props.status === "failed");
+  const renaming = signal(false);
+  const renameDraft = signal("");
+  const renameProblem = signal<string | null>(null);
+  const renameSaving = signal(false);
+
+  function beginRename() {
+    if (!props.canDelete) return;
+    renameDraft.set(game().name);
+    renameProblem.set(null);
+    renaming.set(true);
+  }
+
+  function cancelRename() {
+    renameProblem.set(null);
+    renaming.set(false);
+  }
+
+  async function saveRename() {
+    if (renameSaving()) return;
+    renameSaving.set(true);
+    renameProblem.set(null);
+    const problem = await props.onRename(renameDraft());
+    renameSaving.set(false);
+    if (problem) {
+      renameProblem.set(problem);
+      return;
+    }
+    renaming.set(false);
+  }
+
   return (
     <View style={{ flex: 1, paddingHorizontal: 30, paddingVertical: 26, gap: 18 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
@@ -183,7 +215,97 @@ export function MainContent(props: {
             gap: 12,
           }}
         >
-          <Text style={{ fontSize: 13, fontWeight: 700, color: token("foreground") }}>实例</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={{ fontSize: 13, fontWeight: 700, color: token("foreground") }}>实例</Text>
+            {renaming() ? null : (
+              <View
+                testID="rename-instance"
+                role="button"
+                accessibilityLabel={`重命名实例 ${game().name}`}
+                accessibilityState={{ disabled: !props.canDelete }}
+                onPress={beginRename}
+                hoverStyle={props.canDelete ? { backgroundColor: token("muted") } : undefined}
+                style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6 }}
+              >
+                <Text style={{ fontSize: 10, color: props.canDelete ? token("primary") : token("muted-foreground") }}>重命名</Text>
+              </View>
+            )}
+          </View>
+          {renaming() ? (
+            <View style={{ gap: 8 }}>
+              <Input
+                testID="rename-input"
+                accessibilityLabel="实例名称"
+                value={renameDraft()}
+                maxLength={64}
+                autoFocus
+                selectTextOnFocus
+                autoCapitalize="none"
+                autoCorrect={false}
+                onChange={(event) => renameDraft.set(event.value)}
+                onSubmit={() => void saveRename()}
+                style={{
+                  height: 36,
+                  paddingHorizontal: 10,
+                  fontSize: 12,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: token("input"),
+                  backgroundColor: token("background"),
+                  color: token("foreground"),
+                }}
+              />
+              {renameProblem() ? (
+                <Text testID="rename-error" style={{ fontSize: 10, color: token("destructive") }}>
+                  {renameProblem()}
+                </Text>
+              ) : (
+                <Text style={{ fontSize: 10, color: token("muted-foreground") }}>同时修改实例文件夹与启动器记录。</Text>
+              )}
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View
+                  testID="rename-save"
+                  role="button"
+                  accessibilityLabel="保存实例名称"
+                  accessibilityState={{ disabled: renameSaving() }}
+                  onPress={() => void saveRename()}
+                  hoverStyle={renameSaving() ? undefined : { backgroundColor: token("ring") }}
+                  style={{
+                    flex: 1,
+                    height: 34,
+                    borderRadius: 9,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: token("primary"),
+                    opacity: renameSaving() ? 0.55 : 1,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: 700, color: token("primary-foreground") }}>
+                    {renameSaving() ? "正在重命名…" : "保存"}
+                  </Text>
+                </View>
+                <View
+                  testID="rename-cancel"
+                  role="button"
+                  accessibilityLabel="取消重命名"
+                  onPress={cancelRename}
+                  hoverStyle={{ backgroundColor: token("muted") }}
+                  style={{
+                    height: 34,
+                    paddingHorizontal: 12,
+                    borderRadius: 9,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderWidth: 1,
+                    borderColor: token("border"),
+                    backgroundColor: token("background"),
+                  }}
+                >
+                  <Text style={{ fontSize: 11, color: token("foreground") }}>取消</Text>
+                </View>
+              </View>
+            </View>
+          ) : null}
           <InfoRow label="版本" value={game().gameVersion} />
           <InfoRow label="加载器" value={game().loader} />
           <InfoRow label="模组" value={`${game().mods} 个启用`} />

@@ -1,6 +1,7 @@
 import { computed, effect, resource, Scroll, signal, Text, token, View } from "nsh";
 import { Input } from "nsh/base";
-import { fetchVersionManifest, installGame, instanceNameProblem, type MinecraftVersion } from "../install";
+import { fetchVersionManifest, installGame, type MinecraftVersion } from "../install";
+import { instanceNameProblem } from "../minecraft";
 import { Badge, message } from "../ui";
 
 const VERSION_TYPE_LABEL: Record<string, string> = {

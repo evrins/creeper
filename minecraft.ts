@@ -381,6 +381,107 @@ export async function isGameRoot(path: string): Promise<boolean> {
   }
 }
 
+/** A path an instance name may use: one folder under versions/, not hidden. */
+export function instanceNameProblem(name: string): string | null {
+  const trimmed = name.trim();
+  if (trimmed === "") return "请输入实例名称";
+  if (trimmed.startsWith(".")) return "实例名称不能以 . 开头";
+  if (trimmed.includes("/") || trimmed.includes("\\") || trimmed.includes(":")) {
+    return "实例名称不能包含 /、\\ 或 :";
+  }
+  if (trimmed.length > 64) return "实例名称不能超过 64 个字符";
+  return null;
+}
+
+/**
+ * Renames an instance: its folder, the version JSON and client jar named after
+ * the folder, and the name in its version JSON and SJMCL config. A loader's
+ * vanilla jar keeps its id, which its JSON points at.
+ */
+export async function renameInstance(instance: Instance, name: string): Promise<Instance> {
+  const next = name.trim();
+  const problem = instanceNameProblem(next);
+  if (problem) throw new Error(problem);
+  if (next === instance.folder && next === instance.name) return instance;
+
+  const moving = next !== instance.folder;
+  const target = inDirectory(inDirectory(instance.root, "versions"), next);
+  const configName = instance.configPath.slice(instance.configPath.lastIndexOf("/") + 1);
+  const clientJar = instance.config.jar ? `${instance.config.jar}.jar` : `${instance.config.id}.jar`;
+  const renameConfig = moving && configName === `${instance.folder}.json`;
+  const renameJar =
+    moving &&
+    clientJar === `${instance.folder}.jar` &&
+    (await exists(inDirectory(instance.path, clientJar)));
+  // APFS and Windows keep one entry for names that differ only in case.
+  const caseOnly = moving && next.toLowerCase() === instance.folder.toLowerCase();
+  if (moving && !caseOnly) {
+    if (await exists(target)) throw new Error(`实例 ${next} 已存在`);
+    if (renameConfig && (await exists(inDirectory(instance.path, `${next}.json`)))) {
+      throw new Error(`已存在 ${next}.json`);
+    }
+    if (renameJar && (await exists(inDirectory(instance.path, `${next}.jar`)))) {
+      throw new Error(`已存在 ${next}.jar`);
+    }
+  }
+
+  let path = instance.path;
+  let configPath = instance.configPath;
+  if (moving) {
+    await fs.rename(instance.path, target);
+    path = target;
+    configPath = inDirectory(target, configName);
+    if (renameConfig) {
+      const renamedConfig = inDirectory(target, `${next}.json`);
+      await fs.rename(configPath, renamedConfig);
+      configPath = renamedConfig;
+    }
+    if (renameJar) {
+      await fs.rename(
+        inDirectory(target, `${instance.folder}.jar`),
+        inDirectory(target, `${next}.jar`),
+      );
+    }
+  }
+
+  // The version JSON names the folder unless it points at a loader's vanilla
+  // version, whose jar keeps its own id.
+  if (moving) {
+    const value = await readJson(configPath);
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+      const config = { ...(value as Record<string, unknown>) };
+      if (config.id === instance.folder) config.id = next;
+      if (config.jar === instance.folder) config.jar = next;
+      if (config.id === next || config.jar === next) {
+        await fs.writeFile(configPath, JSON.stringify(config));
+      }
+    }
+  }
+
+  const settingsPath = inDirectory(path, "sjmclcfg.json");
+  let settings: Record<string, unknown> = {};
+  try {
+    const value = await readJson(settingsPath);
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+      settings = value as Record<string, unknown>;
+    }
+  } catch {
+    // An instance without launcher metadata gets it now.
+  }
+  const prefix =
+    typeof settings.id === "string" && settings.id.includes(":")
+      ? `${settings.id.slice(0, settings.id.lastIndexOf(":"))}:`
+      : "APP_DATA_SUBDIR:";
+  await fs.writeFile(
+    settingsPath,
+    JSON.stringify({ ...settings, id: `${prefix}${next}`, name: next, versionPath: path }),
+  );
+
+  const renamed = await readInstance(next, instance.root);
+  if (!renamed) throw new Error(`重命名后无法读取实例 ${next}`);
+  return renamed;
+}
+
 /**
  * Instances from every game root's `versions/`, most played first. A root
  * without a readable `versions/` contributes nothing instead of failing.

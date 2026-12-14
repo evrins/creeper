@@ -8,6 +8,7 @@ import fs from "fs/promises";
 import process from "process";
 import { MAX_WRITE_BYTES, readZip, relativePath } from "./archive";
 import {
+  instanceNameProblem,
   libraryArtifactPath,
   platformDir,
   removeTree,
@@ -162,18 +163,6 @@ async function inPool<T>(items: T[], worker: (item: T) => Promise<void>): Promis
     }
   });
   await Promise.all(runners);
-}
-
-/** A path an instance name may use: one folder under versions/, not hidden. */
-export function instanceNameProblem(name: string): string | null {
-  const trimmed = name.trim();
-  if (trimmed === "") return "请输入实例名称";
-  if (trimmed.startsWith(".")) return "实例名称不能以 . 开头";
-  if (trimmed.includes("/") || trimmed.includes("\\") || trimmed.includes(":")) {
-    return "实例名称不能包含 /、\\ 或 :";
-  }
-  if (trimmed.length > 64) return "实例名称不能超过 64 个字符";
-  return null;
 }
 
 export interface InstallProgress {

@@ -1,7 +1,6 @@
 import { computed, effect, Image, Overlay, resource, Scroll, signal, Text, token, View } from "nsh";
 import { AlertDialog, Input, type AlertDialogResult } from "nsh/base";
-import { instanceNameProblem } from "../install";
-import type { Instance } from "../minecraft";
+import { instanceNameProblem, type Instance } from "../minecraft";
 import {
   CONTENT_KINDS,
   formatDownloads,

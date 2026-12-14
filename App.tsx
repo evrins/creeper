@@ -25,6 +25,7 @@ import {
   planLaunch,
   playerUuid,
   removeInstance,
+  renameInstance,
   systemMemoryMb,
   validateInstance,
   type Instance,
@@ -331,6 +332,18 @@ function App() {
     child.kill();
   }
 
+  async function renameGame(game: Instance, name: string): Promise<string | null> {
+    if (busy() || deleting()) return "游戏运行时无法重命名实例";
+    try {
+      const renamed = await renameInstance(game, name);
+      pendingSelectFolder.set(renamed.folder);
+      boot.refetch();
+      return null;
+    } catch (problem) {
+      return message(problem);
+    }
+  }
+
   async function deleteGame(game: Instance) {
     if (busy() || deleting()) return;
     let answer: AlertDialogResult;
@@ -523,6 +536,7 @@ function App() {
             canDelete={!busy() && !deleting()}
             deleting={deleting()}
             onDelete={() => void deleteGame(instance()!)}
+            onRename={(name) => renameGame(instance()!, name)}
             logs={logs()}
             onLaunch={launch}
             onStop={stop}
