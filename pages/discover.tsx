@@ -8,10 +8,14 @@ import {
   listWorlds,
   loaderOf,
   pickProjectVersion,
+  planDependencies,
   projectVersions,
   searchProjects,
   type ContentKind,
+  type DependencyCandidate,
+  type DependencyPlan,
   type ModrinthHit,
+  type ModrinthVersion,
 } from "../modrinth";
 import { Badge, CreeperFace, formatDay, message } from "../ui";
 
@@ -159,11 +163,59 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
         );
         return;
       }
+      let plan: DependencyPlan | null = null;
+      let chosen: DependencyCandidate[] = [];
+      if (selected === "mod") {
+        plan = await planDependencies(version, instance.gameVersion, loader);
+        if (plan.optional.length > 0) {
+          const answer = await AlertDialog.show({
+            title: "可选依赖",
+            description: `以下可选依赖可以一并安装：\n${plan.optional
+              .map((entry) => `· ${entry.title}${entry.version.versionNumber ? ` ${entry.version.versionNumber}` : ""}`)
+              .join("\n")}`,
+            actions: [
+              { id: "mod-only", label: "仅安装模组", role: "cancel" },
+              { id: "with-optional", label: "一并安装" },
+            ],
+          });
+          if (answer.action === "with-optional") chosen = plan.optional;
+        }
+        const conflicts = [...plan.conflicts, ...chosen.flatMap((entry) => entry.conflicts)];
+        if (conflicts.length > 0) {
+          const answer = await AlertDialog.show({
+            title: "依赖冲突",
+            description: `${conflicts.join("\n")}\n\n继续安装可能无法启动游戏。`,
+            actions: [
+              { id: "cancel", label: "取消", role: "cancel" },
+              { id: "install", label: "仍然安装", role: "destructive" },
+            ],
+          });
+          if (answer.action !== "install") return;
+        }
+      }
+      const dependencies = new Map<string, ModrinthVersion>();
+      if (plan !== null) {
+        for (const entry of plan.required) dependencies.set(entry.projectId, entry.version);
+        for (const entry of chosen) {
+          dependencies.set(entry.projectId, entry.version);
+          for (const required of entry.requires) {
+            if (!dependencies.has(required.projectId)) dependencies.set(required.projectId, required.version);
+          }
+        }
+        if (version.projectId !== undefined) dependencies.delete(version.projectId);
+      }
+      let installed = 0;
+      for (const dependency of dependencies.values()) {
+        const written = await installProjectVersion(instance.path, "mod", dependency, { reuse: true });
+        installed += written.count;
+      }
       const result = await installProjectVersion(instance.path, selected, version, {
         world: targetWorld,
         folder: hit.slug,
       });
-      notice.set(`已将 ${hit.title} 安装到 ${result.path}`);
+      notice.set(
+        `已将 ${hit.title} 安装到 ${result.path}${installed > 0 ? `，并安装 ${installed} 个依赖` : ""}`,
+      );
       if (instance.path === target()?.path) worlds.refetch();
     } catch (failure) {
       problem.set(message(failure));

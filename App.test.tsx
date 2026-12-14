@@ -444,17 +444,23 @@ function hit(id: string, slug: string, title: string): Record<string, unknown> {
   };
 }
 
-function versionResponse(file: { url: string; filename: string; size: number }, loaders: string[]): unknown[] {
+function versionResponse(
+  file: { url: string; filename: string; size: number },
+  loaders: string[],
+  dependencies: unknown[] = [],
+  gameVersion = "1.21.4",
+): unknown[] {
   return [
     {
       id: `version-${file.filename}`,
       name: file.filename,
       version_number: "1.0.0",
       version_type: "release",
-      game_versions: ["1.21.4"],
+      game_versions: [gameVersion],
       loaders,
       date_published: "2025-01-01T00:00:00Z",
       files: [{ ...file, primary: true, hashes: {} }],
+      dependencies,
     },
   ];
 }
@@ -571,6 +577,115 @@ test("installs into the instance chosen on the discover page", async () => {
     await screen.waitFor("id:discover-notice");
     expect(await fs.readFile(`${root}/versions/Second Test/mods/sodium.jar`)).toEqual(jar);
     expect(await fs.exists(`${root}/versions/Discover Test/mods/sodium.jar`)).toBe(false);
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("installs required dependencies and offers optional ones", async () => {
+  const root = await discoverFixture();
+  const instance = `${root}/versions/Discover Test`;
+  const mod = new Uint8Array([1, 1]);
+  const api = new Uint8Array([2, 2]);
+  const extra = new Uint8Array([3, 3]);
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": {
+          body: { hits: [hit("jei", "jei", "JEI")], total_hits: 1 },
+        },
+        "GET https://api.modrinth.com/v2/project/jei/version": {
+          body: versionResponse({ url: dataUrl(mod), filename: "jei.jar", size: mod.length }, ["fabric"], [
+            { version_id: null, project_id: "fabric-api", file_name: "fabric-api.jar", dependency_type: "required" },
+            { version_id: null, project_id: "extras", file_name: "extras.jar", dependency_type: "optional" },
+          ]),
+        },
+        "GET https://api.modrinth.com/v2/project/fabric-api/version": {
+          body: versionResponse({ url: dataUrl(api), filename: "fabric-api.jar", size: api.length }, ["fabric"]),
+        },
+        "GET https://api.modrinth.com/v2/project/extras/version": {
+          body: versionResponse({ url: dataUrl(extra), filename: "extras.jar", size: extra.length }, ["fabric"]),
+        },
+        "GET https://api.modrinth.com/v2/projects*": {
+          body: [
+            { id: "fabric-api", title: "Fabric API", slug: "fabric-api" },
+            { id: "extras", title: "Extras", slug: "extras" },
+          ],
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.press("id:discover-kind:mod");
+    await screen.waitFor("text:JEI");
+    const prompts: string[] = [];
+    screen.onDialog((dialog) => {
+      prompts.push(dialog.title ?? "");
+      return "一并安装";
+    });
+
+    await screen.press("id:discover-install:jei");
+    await screen.waitFor("id:discover-notice");
+    expect(prompts).toEqual(["可选依赖"]);
+    const optional = screen.dialogs().find((dialog) => dialog.title === "可选依赖");
+    expect(optional?.message).toContain("Extras 1.0.0");
+    expect(await fs.readFile(`${instance}/mods/fabric-api.jar`)).toEqual(api);
+    expect(await fs.readFile(`${instance}/mods/extras.jar`)).toEqual(extra);
+    expect(await fs.readFile(`${instance}/mods/jei.jar`)).toEqual(mod);
+    expect(screen.texts().some((text) => text.includes("并安装 2 个依赖"))).toBe(true);
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("warns about a conflicting dependency and installs anyway when told to", async () => {
+  const root = await discoverFixture();
+  const instance = `${root}/versions/Discover Test`;
+  const mod = new Uint8Array([4, 4]);
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": {
+          body: { hits: [hit("jei", "jei", "JEI")], total_hits: 1 },
+        },
+        "GET https://api.modrinth.com/v2/project/jei/version": {
+          body: versionResponse({ url: dataUrl(mod), filename: "jei.jar", size: mod.length }, ["fabric"], [
+            { version_id: null, project_id: "old-api", file_name: "old-api.jar", dependency_type: "required" },
+          ]),
+        },
+        "GET https://api.modrinth.com/v2/project/old-api/version": {
+          body: versionResponse(
+            { url: dataUrl(new Uint8Array([9])), filename: "old-api.jar", size: 1 },
+            ["fabric"],
+            [],
+            "1.20.1",
+          ),
+        },
+        "GET https://api.modrinth.com/v2/projects*": {
+          body: [{ id: "old-api", title: "Old API", slug: "old-api" }],
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.press("id:discover-kind:mod");
+    await screen.waitFor("text:JEI");
+    screen.onDialog((dialog) => (dialog.title === "依赖冲突" ? "仍然安装" : "取消"));
+
+    await screen.press("id:discover-install:jei");
+    await screen.waitFor("id:discover-notice");
+    const conflict = screen.dialogs().find((dialog) => dialog.title === "依赖冲突");
+    expect(conflict?.message).toContain("Old API 没有兼容 Minecraft 1.21.4 · fabric 的版本");
+    expect(await fs.exists(`${instance}/mods/old-api.jar`)).toBe(false);
+    expect(await fs.readFile(`${instance}/mods/jei.jar`)).toEqual(mod);
   } finally {
     await removeTree(root);
   }
@@ -868,6 +983,7 @@ test("picks a stable compatible version and refuses an incompatible mod", () => 
     loaders: ["fabric"],
     published: "2024-01-01T00:00:00Z",
     files: [{ url: "data:,", filename: "a.jar", primary: true, size: 1, hashes: {} }],
+    dependencies: [],
   } satisfies ModrinthVersion;
   const beta = {
     ...release,
