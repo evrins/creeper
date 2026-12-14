@@ -8,6 +8,7 @@ import { deflateRawSync } from "zlib";
 import {
   clampHeapMb,
   DEFAULT_GAME_ROOT,
+  DEFAULT_WINDOW,
   defaultHeapMb,
   discoverInstances,
   formatMemoryMb,
@@ -120,19 +121,34 @@ test("plans an offline launch that reuses SJMCL's libraries", async () => {
   expect(offlineUuid("Steve")).toBe("5627dd98-e6be-3c21-b8a8-e92344183641");
 
   const uuid = offlineUuid("Steve");
-  const args = planLaunch(instance, { account: { name: "Steve", uuid, accessToken: "0", userType: "legacy" }, memoryMb: 4096 });
+  const args = planLaunch(instance, {
+    account: { name: "Steve", uuid, accessToken: "0", userType: "legacy" },
+    memoryMb: 4096,
+    window: DEFAULT_WINDOW,
+  });
   expect(args).toContain("-Xmx4096m");
-  expect(
-    planLaunch(instance, { account: { name: "Steve", uuid, accessToken: "0", userType: "legacy" }, memoryMb: 6144 }),
-  ).toContain("-Xmx6144m");
+  const fullscreen = planLaunch(instance, {
+    account: { name: "Steve", uuid, accessToken: "0", userType: "legacy" },
+    memoryMb: 6144,
+    window: { ...DEFAULT_WINDOW, width: 2560, height: 1440, fullscreen: true },
+  });
+  expect(fullscreen).toContain("-Xmx6144m");
+  expect(fullscreen).toContain("--fullscreen");
+  expect(fullscreen[fullscreen.indexOf("--width") + 1]).toBe("2560");
+  expect(fullscreen[fullscreen.indexOf("--height") + 1]).toBe("1440");
   const msa = planLaunch(instance, {
     account: { name: "Alex", uuid, accessToken: "mc-token", userType: "msa", xuid: "123" },
     memoryMb: 4096,
+    window: DEFAULT_WINDOW,
   });
   expect(msa[msa.indexOf("--accessToken") + 1]).toBe("mc-token");
   expect(msa[msa.indexOf("--xuid") + 1]).toBe("123");
   expect(msa[msa.indexOf("--clientId") + 1]).toBe("");
   expect(args).toContain("-XstartOnFirstThread");
+  expect(args).toContain(`-Dminecraft.client.jar=${instance.clientJar}`);
+  expect(args[args.indexOf("--width") + 1]).toBe("1920");
+  expect(args[args.indexOf("--height") + 1]).toBe("1080");
+  expect(args).not.toContain("--fullscreen");
   expect(args).toContain("--accessToken");
   expect(args[args.indexOf("--username") + 1]).toBe("Steve");
   expect(args[args.indexOf("--uuid") + 1]).toBe(uuid);
@@ -301,6 +317,29 @@ test("restores a saved heap size", async () => {
   await screen.waitUntil(() => screen.texts().includes(shown));
   expect(screen.texts()).toContain(shown);
   expect(screen.shows("id:memory-default")).toBe(true);
+});
+
+test("saves the window size and fullscreen", async () => {
+  const screen = await app();
+  await screen.press("id:settings");
+  await screen.waitFor("id:window-width");
+  await screen.clear("id:window-width");
+  await screen.type("id:window-width", "2560");
+  await screen.clear("id:window-height");
+  await screen.type("id:window-height", "1440");
+  await screen.press("id:window-save");
+  await screen.waitUntil(() => screen.storage()["creeper.windowWidth"] === "2560");
+  expect(screen.storage()["creeper.windowHeight"]).toBe("1440");
+
+  await screen.press("id:window-fullscreen");
+  await screen.waitUntil(() => screen.storage()["creeper.fullscreen"] === "true");
+  expect(screen.accessibility("id:window-fullscreen")?.checked).toBe("true");
+
+  // A size the game cannot use keeps the saved one.
+  await screen.clear("id:window-width");
+  await screen.type("id:window-width", "12");
+  await screen.press("id:window-save");
+  expect(screen.storage()["creeper.windowWidth"]).toBe("2560");
 });
 
 test("manages an instance's mods", async () => {
@@ -814,6 +853,7 @@ test("installs a new game instance from Mojang", async () => {
       planLaunch(discovered[0], {
         account: { name: "Steve", uuid: offlineUuid("Steve"), accessToken: "0", userType: "legacy" },
         memoryMb: MIN_HEAP_MB,
+        window: DEFAULT_WINDOW,
       }),
     ).toContain("-Xmx1024m");
     await screen.waitFor("id:instance:1.21.4");

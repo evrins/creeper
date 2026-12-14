@@ -1,6 +1,6 @@
 import { computed, Text, token, View, type ScrollRef } from "nsh";
 import { accountKey, type Account } from "../accounts";
-import { formatMemoryMb, formatPlayTime, type Instance } from "../minecraft";
+import { formatMemoryMb, formatPlayTime, type Instance, type LaunchWindow } from "../minecraft";
 import { Badge, CreeperFace, Dot, InfoRow, LogConsole, StatusPill, type Status } from "../ui";
 
 export function MainContent(props: {
@@ -11,6 +11,7 @@ export function MainContent(props: {
   onManageAccounts: () => void;
   onManageMods: () => void;
   memoryMb: number;
+  window: LaunchWindow;
   status: Status;
   canLaunch: boolean;
   logs: string[];
@@ -160,7 +161,7 @@ export function MainContent(props: {
           </View>
 
           <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
-            {`${game().jars.length} 个库 · 客户端 ${game().clientJar.split("/").pop()} · ${formatMemoryMb(props.memoryMb)} 堆内存`}
+            {`${game().jars.length} 个库 · 客户端 ${game().clientJar.split("/").pop()} · ${formatMemoryMb(props.memoryMb)} 堆内存 · 窗口 ${props.window.width}×${props.window.height}${props.window.fullscreen ? " 全屏" : ""}`}
           </Text>
           {failed() ? (
             <Text style={{ fontSize: 11, color: token("destructive") }}>启动失败，详情见下方日志。</Text>

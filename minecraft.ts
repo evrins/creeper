@@ -159,7 +159,7 @@ function allowed(rules: Rule[] | undefined, features: Record<string, boolean>): 
 }
 
 /** The rules the launcher asks of its own arguments: no demo, no quick play. */
-const FEATURES: Record<string, boolean> = {
+const BASE_FEATURES: Record<string, boolean> = {
   is_demo_user: false,
   has_custom_resolution: false,
   has_quick_plays_support: false,
@@ -168,9 +168,12 @@ const FEATURES: Record<string, boolean> = {
   is_quick_play_realms: false,
 };
 
+/** A launch's rules: its window is a custom resolution. */
+const LAUNCH_FEATURES: Record<string, boolean> = { ...BASE_FEATURES, has_custom_resolution: true };
+
 /** Whether this machine may use a library or an argument, by its rules. */
 export function supportedHere(rules: Rule[] | undefined): boolean {
-  return allowed(rules, FEATURES);
+  return allowed(rules, BASE_FEATURES);
 }
 
 /** A library's path under `libraries/`, recorded or derived from its Maven name. */
@@ -323,7 +326,7 @@ async function readInstance(folder: string, root: string): Promise<Instance | nu
   const classpath: string[] = [];
   const seen = new Set<string>();
   for (const library of config.libraries) {
-    if (!allowed(library.rules, FEATURES)) continue;
+    if (!allowed(library.rules, BASE_FEATURES)) continue;
     const relative = libraryArtifactPath(library);
     if (!relative) continue;
     const absolute = inDirectory(librariesDir, relative);
@@ -599,6 +602,26 @@ export interface LaunchOptions {
   account: LaunchAccount;
   /** The heap Java gets, calculated by the settings from this machine's memory. */
   memoryMb: number;
+  window: LaunchWindow;
+}
+
+/** The window a launch opens: the game's `--width`/`--height`, and fullscreen. */
+export interface LaunchWindow {
+  width: number;
+  height: number;
+  fullscreen: boolean;
+}
+
+/**
+ * The window a fresh install starts with: a 1080p surface, so a 5K display is
+ * not rendered at its full resolution.
+ */
+export const DEFAULT_WINDOW: LaunchWindow = { width: 1920, height: 1080, fullscreen: false };
+
+/** A window dimension in pixels from stored text, or `fallback` when it is not one. */
+export function parseWindowPx(value: string | null, fallback: number): number {
+  const px = value === null ? Number.NaN : Number.parseInt(value, 10);
+  return Number.isSafeInteger(px) && px >= 320 && px <= 7680 ? px : fallback;
 }
 
 const PLACEHOLDERS = /\$\{([^}]+)\}/g;
@@ -607,7 +630,7 @@ function replace(text: string, values: Record<string, string>): string {
   return text.replace(PLACEHOLDERS, (_, key: string) => values[key] ?? "");
 }
 
-function argumentsOf(items: Argument[] | undefined): string[] {
+function argumentsOf(items: Argument[] | undefined, features: Record<string, boolean>): string[] {
   if (!items) return [];
   const result: string[] = [];
   for (const item of items) {
@@ -615,7 +638,7 @@ function argumentsOf(items: Argument[] | undefined): string[] {
       result.push(item);
       continue;
     }
-    if (!allowed(item.rules, FEATURES)) continue;
+    if (!allowed(item.rules, features)) continue;
     const value = item.value;
     if (Array.isArray(value)) result.push(...value);
     else if (typeof value === "string") result.push(value);
@@ -651,8 +674,8 @@ export function planLaunch(instance: Instance, options: LaunchOptions): string[]
     classpath: instance.classpath,
     classpath_separator: ":",
     library_directory: `${instance.root}/libraries`,
-    resolution_width: "1280",
-    resolution_height: "720",
+    resolution_width: String(Math.max(1, Math.round(options.window.width))),
+    resolution_height: String(Math.max(1, Math.round(options.window.height))),
     quickPlayPath: "",
     quickPlaySingleplayer: "",
     quickPlayMultiplayer: "",
@@ -661,10 +684,24 @@ export function planLaunch(instance: Instance, options: LaunchOptions): string[]
     demo: "false",
   };
 
-  const jvm = argumentsOf(config.arguments.jvm).map((argument) => replace(argument, values));
-  const game = argumentsOf(config.arguments.game).map((argument) => replace(argument, values));
+  const jvm = argumentsOf(config.arguments.jvm, LAUNCH_FEATURES).map((argument) => replace(argument, values));
+  const game = argumentsOf(config.arguments.game, LAUNCH_FEATURES).map((argument) => replace(argument, values));
 
-  return [`-Xms512m`, `-Xmx${memory}m`, "-Dfile.encoding=UTF-8", ...jvm, config.mainClass, ...game];
+  // SJMCL's JVM options: the client jar, Forge's leniency, and macOS's Dock name.
+  const args = [
+    `-Xms512m`,
+    `-Xmx${memory}m`,
+    "-Dfile.encoding=UTF-8",
+    `-Dminecraft.client.jar=${instance.clientJar}`,
+    "-Dfml.ignoreInvalidMinecraftCertificates=true",
+    "-Dfml.ignorePatchDiscrepancies=true",
+    ...(process.platform === "macos" ? ["-Xdock:name=Minecraft"] : []),
+    ...jvm,
+    config.mainClass,
+    ...game,
+  ];
+  if (options.window.fullscreen) args.push("--fullscreen");
+  return args;
 }
 
 /** Missing files that would make the launch fail early, as paths. */

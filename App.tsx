@@ -13,18 +13,21 @@ import { completeDeviceCode, refreshMicrosoft, startDeviceCode, type MicrosoftSe
 import {
   clampHeapMb,
   DEFAULT_GAME_ROOT,
+  DEFAULT_WINDOW,
   defaultHeapMb,
   discoverInstances,
   formatMemoryMb,
   heapMaxMb,
   isGameRoot,
   normalizeGameDir,
+  parseWindowPx,
   planLaunch,
   playerUuid,
   systemMemoryMb,
   validateInstance,
   type Instance,
   type LaunchAccount,
+  type LaunchWindow,
 } from "./minecraft";
 import { DiscoverPage } from "./pages/discover";
 import { InstallPage } from "./pages/install";
@@ -36,6 +39,9 @@ import { CreeperFace, message, type Status } from "./ui";
 
 const USERNAME_KEY = "creeper.username";
 const MEMORY_KEY = "creeper.memoryMb";
+const WINDOW_WIDTH_KEY = "creeper.windowWidth";
+const WINDOW_HEIGHT_KEY = "creeper.windowHeight";
+const FULLSCREEN_KEY = "creeper.fullscreen";
 const GAME_DIRS_KEY = "creeper.gameDirs";
 const ACCOUNTS_KEY = "creeper.accounts";
 const ACCOUNT_KEY = "creeper.account";
@@ -69,6 +75,7 @@ interface BootData {
   accounts: Account[];
   accountKey: string | null;
   memoryMb: number | null;
+  window: LaunchWindow | null;
   totalMb: number | null;
 }
 
@@ -85,27 +92,41 @@ function App() {
   const installOpen = signal(false);
   const pendingSelectFolder = signal<string | null>(null);
   const chosenMemory = signal<number | null>(null);
+  const chosenWindow = signal<LaunchWindow | null>(null);
   const boot = resource(async (): Promise<BootData> => {
-    const [storedName, storedAccountsValue, storedAccount, memory, storedDirs, totalMb] = await Promise.all([
-      Storage.getItem(USERNAME_KEY).catch(() => null),
-      Storage.getItem(ACCOUNTS_KEY).catch(() => null),
-      Storage.getItem(ACCOUNT_KEY).catch(() => null),
-      Storage.getItem(MEMORY_KEY).catch(() => null),
-      Storage.getItem(GAME_DIRS_KEY).catch(() => null),
-      systemMemoryMb().catch(() => null),
-    ]);
+    const [storedName, storedAccountsValue, storedAccount, memory, storedDirs, totalMb, storedWidth, storedHeight, storedFullscreen] =
+      await Promise.all([
+        Storage.getItem(USERNAME_KEY).catch(() => null),
+        Storage.getItem(ACCOUNTS_KEY).catch(() => null),
+        Storage.getItem(ACCOUNT_KEY).catch(() => null),
+        Storage.getItem(MEMORY_KEY).catch(() => null),
+        Storage.getItem(GAME_DIRS_KEY).catch(() => null),
+        systemMemoryMb().catch(() => null),
+        Storage.getItem(WINDOW_WIDTH_KEY).catch(() => null),
+        Storage.getItem(WINDOW_HEIGHT_KEY).catch(() => null),
+        Storage.getItem(FULLSCREEN_KEY).catch(() => null),
+      ]);
     const gameDirs = storedGameDirs(storedDirs);
     const instances = await discoverInstances(gameDirs);
     // Until accounts are saved: the old player name, else the first profile.
     const saved = parseAccounts(storedAccountsValue);
     const seeded = storedName?.trim().slice(0, NAME_LIMIT) || instances[0]?.players[0]?.name || "";
     const accountList: Account[] = saved ?? (seeded === "" ? [] : [{ kind: "offline", name: seeded }]);
+    const storedWindow =
+      storedWidth === null && storedHeight === null && storedFullscreen === null
+        ? null
+        : {
+            width: parseWindowPx(storedWidth, DEFAULT_WINDOW.width),
+            height: parseWindowPx(storedHeight, DEFAULT_WINDOW.height),
+            fullscreen: storedFullscreen === "true",
+          };
     return {
       instances,
       gameDirs,
       accounts: accountList,
       accountKey: savedAccountKey(accountList, storedAccount),
       memoryMb: storedHeap(memory),
+      window: storedWindow,
       totalMb,
     };
   });
@@ -130,6 +151,7 @@ function App() {
   // Nothing chosen yet: follow this machine, and the saved choice once loaded.
   const memory = computed(() => clampHeapMb(chosenMemory() ?? memoryDefault(), totalMemoryMb()));
   const memoryIsDefault = computed(() => chosenMemory() === null);
+  const window = computed(() => chosenWindow() ?? DEFAULT_WINDOW);
   const loading = computed(() => boot.state() === "unresolved" || boot.state() === "pending");
   const error = computed(() => {
     const problem = boot.error();
@@ -183,6 +205,7 @@ function App() {
       accounts.set(data.accounts);
       chosenAccountKey.set(data.accountKey);
       if (data.memoryMb !== null) chosenMemory.set(data.memoryMb);
+      if (data.window !== null) chosenWindow.set(data.window);
     }
   });
 
@@ -197,6 +220,13 @@ function App() {
   function resetMemory() {
     chosenMemory.set(null);
     Storage.removeItem(MEMORY_KEY).catch(() => undefined);
+  }
+
+  function setWindow(next: LaunchWindow) {
+    chosenWindow.set(next);
+    Storage.setItem(WINDOW_WIDTH_KEY, String(next.width)).catch(() => undefined);
+    Storage.setItem(WINDOW_HEIGHT_KEY, String(next.height)).catch(() => undefined);
+    Storage.setItem(FULLSCREEN_KEY, String(next.fullscreen)).catch(() => undefined);
   }
 
   async function addGameDir(path: string): Promise<string | null> {
@@ -307,7 +337,9 @@ function App() {
     logs.set([]);
     status.set("starting");
     push(`准备启动 ${game.name}`);
-    push(`Java ${game.javaMajor} · 内存 ${formatMemoryMb(memory())} · 实例 ${game.folder}`);
+    push(
+      `Java ${game.javaMajor} · 内存 ${formatMemoryMb(memory())} · 窗口 ${window().width}×${window().height}${window().fullscreen ? " 全屏" : ""} · 实例 ${game.folder}`,
+    );
     try {
       const missing = await validateInstance(game);
       if (missing.length > 0) {
@@ -335,7 +367,7 @@ function App() {
           xuid: session.xuid,
         };
       }
-      const args = planLaunch(game, { account: launchAccount, memoryMb: memory() });
+      const args = planLaunch(game, { account: launchAccount, memoryMb: memory(), window: window() });
       push(`已找到 ${game.jars.length} 个库文件和客户端 jar`);
       push("启动 Java 进程…");
       const running = process.spawn("java", args, { lines: true, cwd: game.path });
@@ -412,6 +444,8 @@ function App() {
             onMemory={setMemory}
             onMemoryCommit={commitMemory}
             onMemoryReset={resetMemory}
+            window={window()}
+            onWindow={setWindow}
             onBack={() => settingsOpen.set(false)}
           />
         ) : discoverOpen() ? (
@@ -446,6 +480,7 @@ function App() {
               modsOpen.set(true);
             }}
             memoryMb={memory()}
+            window={window()}
             status={status()}
             canLaunch={canLaunch()}
             logs={logs()}
