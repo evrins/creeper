@@ -13,7 +13,7 @@ import {
   type ContentKind,
   type ModrinthHit,
 } from "../modrinth";
-import { Badge, CreeperFace, message } from "../ui";
+import { Badge, CreeperFace, formatDay, message } from "../ui";
 
 type SearchRequest = { kind: ContentKind; query: string; nonce: number };
 
@@ -433,9 +433,33 @@ export function DiscoverPage(props: { instances: Instance[]; defaultIndex: numbe
                       <Text style={{ fontSize: 10, fontWeight: 600, color: token("primary") }}>{`兼容 ${game()!.gameVersion}`}</Text>
                     ) : null}
                   </View>
-                  <Text style={{ fontSize: 10, color: token("muted-foreground"), numberOfLines: 1 }}>
-                    {`${hit.author || "未知作者"}${hit.categories.length > 0 ? ` · ${hit.categories.slice(0, 3).join(" / ")}` : ""}`}
-                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                    <Text testID={`discover-author:${hit.slug}`} style={{ fontSize: 10, color: token("muted-foreground") }}>
+                      {`作者 ${hit.author || "未知"}`}
+                    </Text>
+                    <Text testID={`discover-updated:${hit.slug}`} style={{ fontSize: 10, color: token("muted-foreground") }}>
+                      {`更新于 ${formatDay(hit.dateModified) || "未知"}`}
+                    </Text>
+                  </View>
+                  {hit.categories.length > 0 ? (
+                    <View
+                      testID={`discover-tags:${hit.slug}`}
+                      style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}
+                    >
+                      {hit.categories.map((tag) => (
+                        <View
+                          style={{
+                            paddingHorizontal: 7,
+                            paddingVertical: 1,
+                            borderRadius: 999,
+                            backgroundColor: token("secondary"),
+                          }}
+                        >
+                          <Text style={{ fontSize: 9, fontWeight: 600, color: token("secondary-foreground") }}>{tag}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
                   <Text style={{ fontSize: 11, lineHeight: 15, color: token("foreground"), numberOfLines: 2 }}>{hit.description}</Text>
                 </View>
                 <View

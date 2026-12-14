@@ -10,6 +10,13 @@ export const STATUS: Record<Status, { label: string; color: "muted" | "primary" 
   failed: { label: "启动失败", color: "danger" },
 };
 
+/** A day as `YYYY-MM-DD`, in local time; empty when the value names no day. */
+export function formatDay(value: number | string | Date): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 /** A creeper's face, drawn as pixels from the theme's primary. */
 export function CreeperFace(props: { size?: number }) {
   const size = computed(() => props.size ?? 32);

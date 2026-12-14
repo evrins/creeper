@@ -439,6 +439,7 @@ function hit(id: string, slug: string, title: string): Record<string, unknown> {
     icon_url: "",
     downloads: 12_345,
     categories: ["fabric"],
+    date_modified: "2025-01-01T00:00:00Z",
     versions: ["1.21.4"],
   };
 }

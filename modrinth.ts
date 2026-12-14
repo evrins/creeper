@@ -32,6 +32,8 @@ export interface ModrinthHit {
   iconUrl: string | null;
   downloads: number;
   categories: string[];
+  /** When the project was last updated, ISO 8601; empty when unreported. */
+  dateModified: string;
   /** The Minecraft versions the project released for. */
   versions: string[];
 }
@@ -102,6 +104,7 @@ function parseHit(value: unknown): ModrinthHit | null {
     iconUrl: icon === "" ? null : icon,
     downloads: number(entry.downloads),
     categories: strings(entry.categories),
+    dateModified: text(entry.date_modified),
     versions: strings(entry.versions),
   };
 }

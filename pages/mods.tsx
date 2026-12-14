@@ -9,18 +9,13 @@ import {
   type Instance,
   type ModEntry,
 } from "../minecraft";
-import { Badge, CreeperFace, Dot, message } from "../ui";
+import { Badge, CreeperFace, Dot, formatDay, message } from "../ui";
 
 /** A mod's name without the `.disabled` that turns it off. */
 function modTitle(name: string): string {
   return name.endsWith(".jar.disabled") ? name.slice(0, -".disabled".length) : name;
 }
 
-/** The day a mod file was last changed. */
-function modDate(ms: number): string {
-  const date = new Date(ms);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
 
 
 function ModRow(props: {
@@ -65,7 +60,7 @@ function ModRow(props: {
           <Dot color={enabled ? token("primary") : token("muted-foreground")} />
           <Text style={{ fontSize: 10, fontWeight: 600, color: enabled ? token("primary") : token("muted-foreground") }}>{enabled ? "已启用" : "已禁用"}</Text>
           <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{`· ${formatModSize(props.mod.size)}`}</Text>
-          <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{`· ${modDate(props.mod.modifiedMs)}`}</Text>
+          <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{`· ${formatDay(props.mod.modifiedMs)}`}</Text>
         </View>
       </View>
       <View
