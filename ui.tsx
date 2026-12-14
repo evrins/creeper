@@ -1,4 +1,4 @@
-import { computed, Scroll, Text, token, View, type ScrollRef } from "nsh";
+import { Clipboard, computed, Scroll, signal, Text, token, View, type ScrollRef } from "nsh";
 
 export type Status = "idle" | "starting" | "running" | "exited" | "failed";
 
@@ -87,18 +87,30 @@ export function StatusPill(props: { status: Status }) {
 }
 
 export function LogConsole(props: { lines: string[]; onClear: () => void; ref: (node: ScrollRef | undefined) => void }) {
+  const copied = signal(false);
+  let timer: number | undefined;
+  const copy = () => {
+    if (props.lines.length === 0) return;
+    Clipboard.writeText(props.lines.join("\n")).catch(() => undefined);
+    copied.set(true);
+    clearTimeout(timer);
+    timer = setTimeout(() => copied.set(false), 1500);
+  };
   return (
     <View style={{ flex: 1, minHeight: 140, borderRadius: 16, borderWidth: 1, borderColor: token("border"), backgroundColor: token("card"), overflow: "hidden" }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 11, borderBottomWidth: 1, borderColor: token("border") }}>
         <Dot color={token("primary")} />
         <Text style={{ fontSize: 12, fontWeight: 600, color: token("foreground") }}>启动日志</Text>
         <View style={{ flex: 1 }} />
+        <View onPress={copy} role="button" accessibilityLabel="复制日志" style={{ paddingHorizontal: 6, paddingVertical: 2 }}>
+          <Text style={{ fontSize: 11, color: token("muted-foreground") }}>{copied() ? "已复制" : "复制"}</Text>
+        </View>
         <View onPress={props.onClear} role="button" accessibilityLabel="清空日志" style={{ paddingHorizontal: 6, paddingVertical: 2 }}>
           <Text style={{ fontSize: 11, color: token("muted-foreground") }}>清空</Text>
         </View>
       </View>
       <Scroll ref={(node) => props.ref(node)} style={{ flex: 1 }} contentStyle={{ padding: 14, gap: 3 }}>
-        <Text style={{ fontSize: 11, lineHeight: 17, fontFamily: "Menlo", color: props.lines.length === 0 ? token("muted-foreground") : token("foreground") }}>
+        <Text style={{ fontSize: 11, lineHeight: 17, fontFamily: "Menlo", color: props.lines.length === 0 ? token("muted-foreground") : token("foreground"), userSelect: "text" }}>
           {props.lines.length === 0 ? "游戏的 stdout 和 stderr 会显示在这里。" : props.lines.join("\n")}
         </Text>
       </Scroll>
