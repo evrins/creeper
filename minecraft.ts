@@ -24,15 +24,27 @@ export interface ArgumentItem {
 
 export type Argument = string | ArgumentItem;
 
+export interface Artifact {
+  path?: string;
+  url?: string;
+  sha1?: string;
+  size?: number;
+}
+
 export interface Library {
   name: string;
-  downloads?: { artifact?: { path?: string; url?: string } };
+  downloads?: { artifact?: Artifact; classifiers?: Record<string, Artifact> };
   rules?: Rule[];
   natives?: Record<string, string>;
+  extract?: { exclude?: string[] };
 }
 
 export interface AssetIndex {
   id?: string;
+  url?: string;
+  sha1?: string;
+  size?: number;
+  totalSize?: number;
 }
 
 export interface VersionJson {
@@ -47,6 +59,7 @@ export interface VersionJson {
   arguments?: { game: Argument[]; jvm: Argument[] };
   minecraftArguments?: string;
   patches?: { id: string; version?: string }[];
+  downloads?: { client?: Artifact; server?: Artifact };
 }
 
 interface SjmclConfig {
@@ -147,6 +160,11 @@ const FEATURES: Record<string, boolean> = {
   is_quick_play_realms: false,
 };
 
+/** Whether this machine may use a library or an argument, by its rules. */
+export function supportedHere(rules: Rule[] | undefined): boolean {
+  return allowed(rules, FEATURES);
+}
+
 function artifactPath(library: Library): string | null {
   const recorded = library.downloads?.artifact?.path;
   if (recorded) return recorded;
@@ -161,7 +179,8 @@ function artifactPath(library: Library): string | null {
   return `${group.replaceAll(".", "/")}/${artifactId}/${version}/${artifactId}-${version}${classifier}.${extension}`;
 }
 
-function platformDir(): string {
+/** The folder an instance's native libraries are extracted into. */
+export function platformDir(): string {
   const platform =
     process.platform === "macos" ? "macos" : process.platform === "windows" ? "windows" : "linux";
   return `natives-${platform}-${process.arch}`;
