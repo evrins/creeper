@@ -256,17 +256,42 @@ function loaderMatches(version: ModrinthVersion, loader: string | null): boolean
   return loader === "quilt" && version.loaders.includes("fabric");
 }
 
+function compareDescending(a: string, b: string): number {
+  return b.localeCompare(a, undefined, { numeric: true, sensitivity: "base" });
+}
+
+/** The highest Minecraft version a project version supports, or "" for none. */
+function highestGameVersion(version: ModrinthVersion): string {
+  let highest = "";
+  for (const candidate of version.gameVersions) {
+    if (highest === "" || compareDescending(candidate, highest) < 0) highest = candidate;
+  }
+  return highest;
+}
+
+function sortVersions(candidates: ModrinthVersion[]): ModrinthVersion[] {
+  candidates.sort(
+    (a, b) =>
+      compareDescending(highestGameVersion(a), highestGameVersion(b)) ||
+      compareDescending(a.versionNumber, b.versionNumber) ||
+      versionTypeRank(a.versionType) - versionTypeRank(b.versionType) ||
+      b.published.localeCompare(a.published),
+  );
+  return candidates;
+}
+
 /**
- * The version to install: a stable one for this game version, and for mods
- * and modpacks the instance's loader. Datapacks fall back to any version when
- * none names this game version; worlds, resource packs and shaders need none.
+ * The versions of a project an instance can install, by Minecraft version
+ * descending and then project version descending: for mods and modpacks the
+ * instance's loader only. Datapacks fall back to any version when none names
+ * this game version; worlds, resource packs and shaders need none.
  */
-export function pickProjectVersion(
+export function installableVersions(
   versions: ModrinthVersion[],
   kind: ContentKind,
   gameVersion: string,
   loader: string | null,
-): ModrinthVersion | null {
+): ModrinthVersion[] {
   let candidates = versions.filter((version) => version.files.length > 0);
   if (kind === "mod" || kind === "modpack") {
     candidates = candidates.filter(
@@ -289,31 +314,30 @@ export function pickProjectVersion(
     );
     if (exact.length > 0) candidates = exact;
   }
-  if (candidates.length === 0) return null;
-  candidates.sort(
-    (a, b) =>
-      versionTypeRank(a.versionType) - versionTypeRank(b.versionType) ||
-      b.published.localeCompare(a.published) ||
-      b.versionNumber.localeCompare(a.versionNumber),
-  );
-  return candidates[0];
+  return sortVersions(candidates);
+}
+
+export function pickProjectVersion(
+  versions: ModrinthVersion[],
+  kind: ContentKind,
+  gameVersion: string,
+  loader: string | null,
+): ModrinthVersion | null {
+  return installableVersions(versions, kind, gameVersion, loader)[0] ?? null;
+}
+
+/** Every installable version of a project, by Minecraft version and then project version descending. */
+export function latestVersions(versions: ModrinthVersion[]): ModrinthVersion[] {
+  return sortVersions(versions.filter((version) => version.files.length > 0));
 }
 
 function versionTypeRank(type: string): number {
   return type === "release" ? 0 : type === "beta" ? 1 : 2;
 }
 
-/** A project's newest stable version, whatever it runs on: how a modpack instance starts. */
+/** A project's newest version on its highest Minecraft version: how a modpack instance starts. */
 export function pickLatestVersion(versions: ModrinthVersion[]): ModrinthVersion | null {
-  const candidates = versions.filter((version) => version.files.length > 0);
-  if (candidates.length === 0) return null;
-  candidates.sort(
-    (a, b) =>
-      versionTypeRank(a.versionType) - versionTypeRank(b.versionType) ||
-      b.published.localeCompare(a.published) ||
-      b.versionNumber.localeCompare(a.versionNumber),
-  );
-  return candidates[0];
+  return latestVersions(versions)[0] ?? null;
 }
 
 /** The newest version that runs on an instance, for updating without a downgrade. */

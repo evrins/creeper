@@ -1,7 +1,7 @@
 import { createHash as newHash } from "crypto";
 import * as files from "fs/promises";
 import * as platform from "os";
-import { expect, open, test, type StubResponse } from "nsh/test";
+import { expect, open, test, type App, type StubResponse } from "nsh/test";
 import fs from "fs/promises";
 import os from "os";
 import { deflateRawSync } from "zlib";
@@ -18,7 +18,7 @@ import {
   systemMemoryMb,
   validateInstance,
 } from "./minecraft";
-import { pickProjectVersion, type ModrinthVersion } from "./modrinth";
+import { latestVersions, pickProjectVersion, type ModrinthVersion } from "./modrinth";
 
 async function app() {
   return open("./App.tsx", { platform: "macos", width: 1160, height: 800 });
@@ -504,6 +504,11 @@ function versionResponse(
   ];
 }
 
+async function chooseVersion(screen: App, id: string): Promise<void> {
+  await screen.waitFor("id:discover-version-picker");
+  await screen.press(`id:discover-version:${id}`);
+}
+
 /** An instance with the launcher metadata discovery reads. */
 async function addDiscoverInstance(root: string, folder: string): Promise<void> {
   const instance = `${root}/versions/${folder}`;
@@ -564,23 +569,66 @@ test("searches Modrinth and installs a mod, resource pack and shader", async () 
     await screen.waitUntil(() => screen.accessibility("id:discover-kind:mod")?.selected === true);
 
     await screen.press("id:discover-install:sodium");
+    await chooseVersion(screen, "version-sodium.jar");
     await screen.waitFor("id:discover-notice");
     expect(await fs.readFile(`${instance}/mods/sodium.jar`)).toEqual(jar);
 
     await screen.press("id:discover-kind:resourcepack");
     await screen.waitUntil(() => screen.accessibility("id:discover-kind:resourcepack")?.selected === true);
     await screen.press("id:discover-install:sodium");
+    await chooseVersion(screen, "version-sodium.jar");
     await screen.waitUntil(() => screen.shows("id:discover-notice"));
     expect(await fs.readFile(`${instance}/resourcepacks/sodium.jar`)).toEqual(jar);
 
     await screen.press("id:discover-kind:shader");
     await screen.waitUntil(() => screen.accessibility("id:discover-kind:shader")?.selected === true);
     await screen.press("id:discover-install:sodium");
+    await chooseVersion(screen, "version-sodium.jar");
     await screen.waitUntil(() => screen.shows("id:discover-notice"));
     expect(await fs.readFile(`${instance}/shaderpacks/sodium.jar`)).toEqual(jar);
 
     await screen.press("id:discover-back");
     await screen.waitFor("text:账号启动");
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("lets the user pick a version when installing", async () => {
+  const root = await discoverFixture();
+  const instance = `${root}/versions/Discover Test`;
+  const newest = new Uint8Array([9, 9, 9]);
+  const older = new Uint8Array([7, 7, 7]);
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": {
+          body: { hits: [hit("sodium", "sodium", "Sodium")], total_hits: 1 },
+        },
+        "GET https://api.modrinth.com/v2/project/sodium/version": {
+          body: [
+            ...versionResponse({ url: dataUrl(newest), filename: "sodium-new.jar", size: newest.length }, ["fabric"]),
+            ...versionResponse({ url: dataUrl(older), filename: "sodium-old.jar", size: older.length }, ["fabric"]),
+          ],
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.press("id:discover-kind:mod");
+    await screen.waitFor("text:Sodium");
+    await screen.press("id:discover-install:sodium");
+    await screen.waitFor("id:discover-version-picker");
+    expect(screen.shows("id:discover-version:version-sodium-new.jar")).toBe(true);
+    expect(screen.shows("id:discover-version:version-sodium-old.jar")).toBe(true);
+    await screen.press("id:discover-version:version-sodium-old.jar");
+    await screen.waitFor("id:discover-notice");
+    expect(await fs.readFile(`${instance}/mods/sodium-old.jar`)).toEqual(older);
+    expect(await fs.exists(`${instance}/mods/sodium-new.jar`)).toBe(false);
   } finally {
     await removeTree(root);
   }
@@ -613,6 +661,7 @@ test("installs into the instance chosen on the discover page", async () => {
     await screen.press("id:discover-kind:mod");
     await screen.waitFor("text:Sodium");
     await screen.press("id:discover-install:sodium");
+    await chooseVersion(screen, "version-sodium.jar");
     await screen.waitFor("id:discover-notice");
     expect(await fs.readFile(`${root}/versions/Second Test/mods/sodium.jar`)).toEqual(jar);
     expect(await fs.exists(`${root}/versions/Discover Test/mods/sodium.jar`)).toBe(false);
@@ -668,6 +717,7 @@ test("installs required dependencies and offers optional ones", async () => {
     });
 
     await screen.press("id:discover-install:jei");
+    await chooseVersion(screen, "version-jei.jar");
     await screen.waitFor("id:discover-notice");
     expect(prompts).toEqual(["可选依赖"]);
     const optional = screen.dialogs().find((dialog) => dialog.title === "可选依赖");
@@ -720,6 +770,7 @@ test("warns about a conflicting dependency and installs anyway when told to", as
     screen.onDialog((dialog) => (dialog.title === "依赖冲突" ? "仍然安装" : "取消"));
 
     await screen.press("id:discover-install:jei");
+    await chooseVersion(screen, "version-jei.jar");
     await screen.waitFor("id:discover-notice");
     const conflict = screen.dialogs().find((dialog) => dialog.title === "依赖冲突");
     expect(conflict?.message).toContain("Old API 没有兼容 Minecraft 1.21.4 · fabric 的版本");
@@ -976,6 +1027,7 @@ test("creates a game instance from a modpack", async () => {
     await screen.waitFor("text:Adventure");
     screen.onDialog(() => "安装");
     await screen.press("id:discover-install:adventure");
+    await chooseVersion(screen, "version-Adventure.mrpack");
     await screen.waitFor("id:discover-notice", { timeout: 10_000 });
 
     const instance = `${root}/versions/My Adventure`;
@@ -1036,6 +1088,7 @@ test("installs a datapack into the instance's world", async () => {
     expect(screen.accessibility("id:discover-world:My World")?.selected).toBe(true);
     await screen.waitFor("text:Terralith");
     await screen.press("id:discover-install:terralith");
+    await chooseVersion(screen, "version-terralith.zip");
     await screen.waitFor("id:discover-notice");
     expect(await fs.readFile(`${instance}/saves/My World/datapacks/terralith.zip`)).toEqual(pack);
   } finally {
@@ -1120,6 +1173,7 @@ test("installs a world archive and a modpack's files and overrides", async () =>
     await screen.waitFor("text:Adventure");
     screen.onDialog(() => "安装");
     await screen.press("id:discover-install:adventure");
+    await chooseVersion(screen, "version-Adventure.mrpack");
     await screen.waitFor("id:discover-notice");
     expect(await fs.readFile(`${instance}/mods/adventure.jar`)).toEqual(mod);
     expect(await fs.readFile(`${instance}/config/adventure.toml`)).toEqual(
@@ -1130,11 +1184,13 @@ test("installs a world archive and a modpack's files and overrides", async () =>
     await screen.press("id:discover-kind:world");
     await screen.waitFor("text:Skyblock");
     await screen.press("id:discover-install:skyblock");
+    await chooseVersion(screen, "version-Skyblock.zip");
     await screen.waitUntil(() => screen.shows("id:discover-notice"));
     expect(await fs.readFile(`${instance}/saves/skyblock/level.dat`)).toEqual(new Uint8Array([1, 2, 3]));
     expect(await fs.readFile(`${instance}/saves/skyblock/region/r.0.0.mca`)).toEqual(new Uint8Array([4, 5]));
 
     await screen.press("id:discover-install:terralith");
+    await chooseVersion(screen, "version-Terralith.jar");
     await screen.waitUntil(() => screen.texts().some((text) => text.startsWith("已将 Terralith")));
     expect(await fs.readFile(`${instance}/mods/Terralith.jar`)).toEqual(worldMod);
   } finally {
@@ -1223,6 +1279,7 @@ test("updates an installed modpack and removes the files it no longer carries", 
     await screen.waitFor("text:Adventure");
     screen.onDialog(() => "安装");
     await screen.press("id:discover-install:adventure");
+    await chooseVersion(screen, "v1");
     await screen.waitFor("id:discover-notice");
     expect(await fs.readFile(`${instance}/mods/old.jar`)).toEqual(oldMod);
     expect(JSON.parse(await fs.readFile(`${instance}/creeper-modpack.json`, "utf8")).versionId).toBe("v1");
@@ -1309,6 +1366,7 @@ test("refuses to update a modpack to another Minecraft version", async () => {
     await screen.waitFor("text:Adventure");
     screen.onDialog(() => "安装");
     await screen.press("id:discover-install:adventure");
+    await chooseVersion(screen, "v1");
     await screen.waitFor("id:discover-notice");
     await screen.waitFor("id:discover-update:adventure");
     screen.onDialog(() => "更新");
@@ -1322,6 +1380,32 @@ test("refuses to update a modpack to another Minecraft version", async () => {
   } finally {
     await removeTree(root);
   }
+});
+
+test("orders versions by Minecraft version and then project version, descending", () => {
+  const version = (id: string, gameVersions: string[], versionNumber: string): ModrinthVersion => ({
+    id,
+    name: id,
+    versionNumber,
+    versionType: "release",
+    gameVersions,
+    loaders: ["fabric"],
+    published: "2025-01-01T00:00:00Z",
+    files: [{ url: "data:,", filename: "a.jar", primary: true, size: 1, hashes: {} }],
+    dependencies: [],
+  });
+  const newest = version("newest-minecraft", ["1.21.5"], "1.0");
+  const newestPack = version("newest-pack", ["1.21.4"], "3.0");
+  const olderPack = version("older-pack", ["1.21.4"], "2.0");
+  const multi = version("multi", ["1.20.1", "1.21.4"], "2.5");
+  const none = version("no-minecraft", [], "9.0");
+  expect(latestVersions([olderPack, none, newestPack, multi, newest]).map((entry) => entry.id)).toEqual([
+    "newest-minecraft",
+    "newest-pack",
+    "multi",
+    "older-pack",
+    "no-minecraft",
+  ]);
 });
 
 test("picks a stable compatible version and refuses an incompatible mod", () => {

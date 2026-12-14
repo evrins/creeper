@@ -1,18 +1,18 @@
-import { computed, effect, Image, resource, Scroll, signal, Text, token, View } from "nsh";
+import { computed, effect, Image, Overlay, resource, Scroll, signal, Text, token, View } from "nsh";
 import { AlertDialog, Input, type AlertDialogResult } from "nsh/base";
 import { instanceNameProblem } from "../install";
 import type { Instance } from "../minecraft";
 import {
   CONTENT_KINDS,
   formatDownloads,
+  installableVersions,
   installModpackFiles,
   installModpackInstance,
   installProjectVersion,
+  latestVersions,
   listWorlds,
   loaderOf,
-  pickLatestVersion,
   pickNewestCompatibleVersion,
-  pickProjectVersion,
   planDependencies,
   projectVersions,
   searchProjects,
@@ -26,6 +26,17 @@ import {
 import { Badge, CreeperFace, formatDay, message } from "../ui";
 
 type SearchRequest = { kind: ContentKind; query: string; nonce: number };
+
+/** A project's versions, opened for the user to pick one to install. */
+interface VersionChoice {
+  hit: ModrinthHit;
+  contentKind: ContentKind;
+  versions: ModrinthVersion[];
+  /** The instance to install into; `null` when the install creates one. */
+  instance: Instance | null;
+  /** The world a datapack or world version goes into. */
+  world: string | null;
+}
 
 /** How close to the end of the list, in points, the next page starts loading. */
 const LOAD_MORE_DISTANCE = 300;
@@ -83,6 +94,7 @@ export function DiscoverPage(props: {
   const phase = signal<string | null>(null);
   const notice = signal<string | null>(null);
   const problem = signal<string | null>(null);
+  const chooser = signal<VersionChoice | null>(null);
   const hits = computed(() => search()?.hits ?? []);
   const loading = computed(() => search.state() === "unresolved" || search.state() === "pending");
   const extra = signal<{ source: SearchRequest; hits: ModrinthHit[]; done: boolean } | null>(null);
@@ -153,7 +165,23 @@ export function DiscoverPage(props: {
   async function install(hit: ModrinthHit) {
     if (pending() !== null) return;
     if (newModpack()) {
-      await installAsInstance(hit);
+      pending.set(hit.id);
+      notice.set(null);
+      problem.set(null);
+      phase.set("正在获取版本…");
+      try {
+        const versions = latestVersions(await projectVersions(hit.id));
+        if (versions.length === 0) {
+          problem.set("该整合包没有可安装的版本");
+          return;
+        }
+        chooser.set({ hit, contentKind: "modpack", versions, instance: null, world: null });
+      } catch (failure) {
+        problem.set(message(failure));
+      } finally {
+        pending.set(null);
+        phase.set(null);
+      }
       return;
     }
     const instance = game();
@@ -171,12 +199,47 @@ export function DiscoverPage(props: {
         return;
       }
     }
+    pending.set(hit.id);
+    notice.set(null);
+    problem.set(null);
+    phase.set("正在获取版本…");
+    try {
+      const versions = installableVersions(
+        await projectVersions(hit.id),
+        selected,
+        instance.gameVersion,
+        loader,
+      );
+      if (versions.length === 0) {
+        problem.set(
+          selected === "mod" || selected === "modpack"
+            ? `没有兼容 Minecraft ${instance.gameVersion}${loader ? ` · ${loader}` : ""} 的版本`
+            : "没有可安装的版本",
+        );
+        return;
+      }
+      chooser.set({ hit, contentKind: selected, versions, instance, world: targetWorld });
+    } catch (failure) {
+      problem.set(message(failure));
+    } finally {
+      pending.set(null);
+      phase.set(null);
+    }
+  }
+
+  async function installVersion(choice: VersionChoice, version: ModrinthVersion) {
+    const { hit, contentKind: selected, instance, world: targetWorld } = choice;
+    if (instance === null) {
+      await installAsInstance(hit, version);
+      return;
+    }
+    const loader = loaderOf(instance.loader);
     if (selected === "modpack") {
       let answer: AlertDialogResult;
       try {
         answer = await AlertDialog.show({
           title: "安装整合包",
-          description: `将把 ${hit.title} 的文件写入实例 ${instance.name}，同名的模组和配置会被覆盖。`,
+          description: `将把 ${hit.title} ${version.versionNumber || version.name} 的文件写入实例 ${instance.name}，同名的模组和配置会被覆盖。`,
           actions: [
             { id: "cancel", label: "取消", role: "cancel" },
             { id: "install", label: "安装", role: "destructive" },
@@ -192,16 +255,6 @@ export function DiscoverPage(props: {
     notice.set(null);
     problem.set(null);
     try {
-      const versions = await projectVersions(hit.id);
-      const version = pickProjectVersion(versions, selected, instance.gameVersion, loader);
-      if (!version) {
-        problem.set(
-          selected === "mod" || selected === "modpack"
-            ? `没有兼容 Minecraft ${instance.gameVersion}${loader ? ` · ${loader}` : ""} 的版本`
-            : "没有可安装的版本",
-        );
-        return;
-      }
       let plan: DependencyPlan | null = null;
       let chosen: DependencyCandidate[] = [];
       if (selected === "mod") {
@@ -254,7 +307,9 @@ export function DiscoverPage(props: {
           version,
           project: { id: hit.id, slug: hit.slug, title: hit.title },
         });
-        notice.set(`已将 ${hit.title} 安装到 ${instance.path}，写入 ${files.count} 个文件`);
+        notice.set(
+          `已将 ${hit.title} ${version.versionNumber || version.name} 安装到 ${instance.path}，写入 ${files.count} 个文件`,
+        );
         props.onInstalled(instance.folder);
       } else {
         const result = await installProjectVersion(instance.path, selected, version, {
@@ -262,7 +317,7 @@ export function DiscoverPage(props: {
           folder: hit.slug,
         });
         notice.set(
-          `已将 ${hit.title} 安装到 ${result.path}${installed > 0 ? `，并安装 ${installed} 个依赖` : ""}`,
+          `已将 ${hit.title} ${version.versionNumber || version.name} 安装到 ${result.path}${installed > 0 ? `，并安装 ${installed} 个依赖` : ""}`,
         );
       }
       if (instance.path === target()?.path) worlds.refetch();
@@ -273,7 +328,14 @@ export function DiscoverPage(props: {
     }
   }
 
-  async function installAsInstance(hit: ModrinthHit) {
+  async function selectVersion(version: ModrinthVersion) {
+    const choice = chooser();
+    if (!choice) return;
+    chooser.set(null);
+    await installVersion(choice, version);
+  }
+
+  async function installAsInstance(hit: ModrinthHit, version: ModrinthVersion) {
     const root = instanceRoot();
     if (!root) {
       problem.set("请先在设置中添加游戏目录。");
@@ -290,7 +352,7 @@ export function DiscoverPage(props: {
     try {
       answer = await AlertDialog.show({
         title: "新建游戏实例",
-        description: `将在 ${root} 下新建实例 ${name}，Minecraft 版本和加载器由 ${hit.title} 决定，整合包的模组和配置写入新实例。`,
+        description: `将在 ${root} 下新建实例 ${name}，使用 ${hit.title} ${version.versionNumber || version.name}，Minecraft 版本和加载器由该整合包决定。`,
         actions: [
           { id: "cancel", label: "取消", role: "cancel" },
           { id: "install", label: "安装" },
@@ -306,13 +368,6 @@ export function DiscoverPage(props: {
     problem.set(null);
     phase.set("正在准备整合包…");
     try {
-      const versions = await projectVersions(hit.id);
-      const version = pickLatestVersion(versions);
-      if (!version) {
-        problem.set("该整合包没有可安装的版本");
-        phase.set(null);
-        return;
-      }
       const result = await installModpackInstance({
         root,
         name,
@@ -864,6 +919,109 @@ export function DiscoverPage(props: {
           </Text>
         ) : null}
       </Scroll>
+
+      {chooser() ? (
+        <Overlay
+          testID="discover-version-picker"
+          onCancel={() => chooser.set(null)}
+          onPressOutside={() => chooser.set(null)}
+          style={{ backgroundColor: "rgba(0, 0, 0, 0.35)" }}
+        >
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
+            <View
+              style={{
+                width: 680,
+                padding: 20,
+                gap: 14,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: token("border"),
+                backgroundColor: token("card"),
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
+                  <Text style={{ fontSize: 20, fontWeight: 700, color: token("foreground") }}>选择版本</Text>
+                  <Text style={{ fontSize: 11, color: token("muted-foreground"), numberOfLines: 1 }}>
+                    {`${chooser()!.hit.title} · ${
+                      CONTENT_KINDS.find((entry) => entry.kind === chooser()!.contentKind)?.label ?? ""
+                    }`}
+                  </Text>
+                </View>
+                <View
+                  testID="discover-version-cancel"
+                  role="button"
+                  accessibilityLabel="取消选择版本"
+                  onPress={() => chooser.set(null)}
+                  hoverStyle={{ backgroundColor: token("muted") }}
+                  style={{
+                    height: 32,
+                    paddingHorizontal: 14,
+                    borderRadius: 9,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderWidth: 1,
+                    borderColor: token("border"),
+                    backgroundColor: token("background"),
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: 600, color: token("foreground") }}>取消</Text>
+                </View>
+              </View>
+
+              <Scroll testID="discover-versions" style={{ height: 420 }} contentStyle={{ gap: 8, paddingRight: 6 }}>
+                {chooser()!.versions.map((version) => (
+                  <View
+                    testID={`discover-version:${version.id}`}
+                    role="button"
+                    accessibilityLabel={`安装版本 ${version.versionNumber || version.name}`}
+                    onPress={() => void selectVersion(version)}
+                    hoverStyle={{ backgroundColor: token("muted") }}
+                    style={{
+                      padding: 10,
+                      gap: 4,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: token("border"),
+                      backgroundColor: token("background"),
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: 700, color: token("foreground") }}>
+                        {version.versionNumber || version.name}
+                      </Text>
+                      <Text style={{ fontSize: 9, fontWeight: 600, color: token("primary") }}>
+                        {version.versionType === "release"
+                          ? "正式版"
+                          : version.versionType === "beta"
+                            ? "测试版"
+                            : "快照"}
+                      </Text>
+                      <Text style={{ fontSize: 9, color: token("muted-foreground") }}>
+                        {formatDay(version.published) || "未知日期"}
+                      </Text>
+                    </View>
+                    {version.name !== version.versionNumber ? (
+                      <Text style={{ fontSize: 10, color: token("muted-foreground"), numberOfLines: 1 }}>{version.name}</Text>
+                    ) : null}
+                    <Text style={{ fontSize: 9, color: token("muted-foreground"), numberOfLines: 1 }}>
+                      {`${version.gameVersions.slice(0, 8).join(", ") || "通用"}${
+                        version.loaders.length > 0 ? ` · ${version.loaders.join(", ")}` : ""
+                      }`}
+                    </Text>
+                  </View>
+                ))}
+              </Scroll>
+
+              <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
+                {chooser()!.instance
+                  ? `仅显示兼容 Minecraft ${chooser()!.instance!.gameVersion} · ${chooser()!.instance!.loader} 的版本`
+                  : "选择整合包版本会决定新实例的 Minecraft 版本和加载器。"}
+              </Text>
+            </View>
+          </View>
+        </Overlay>
+      ) : null}
     </View>
   );
 }
