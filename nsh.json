@@ -1,6 +1,7 @@
 {
   "name": "Creeper",
   "id": "com.example.creeper",
+  "icon": "icon.png",
   "version": "0.1.0",
   "build": 1,
   "appearance": "system",
