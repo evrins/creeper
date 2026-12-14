@@ -1,4 +1,4 @@
-import { computed, effect, mount, resource, signal, Storage, Text, token, View, type ScrollRef } from "nsh";
+import { computed, effect, mount, resource, signal, Storage, Text, token, View, type ScrollRef, type Signal } from "nsh";
 import { AlertDialog, type AlertDialogResult } from "nsh/base";
 import process, { type ChildProcess } from "process";
 import {
@@ -91,6 +91,8 @@ function App() {
   const logs = signal<string[]>([]);
   const settingsOpen = signal(false);
   const modsOpen = signal(false);
+  const modsNotice = signal<string | null>(null);
+  const modsProblem = signal<string | null>(null);
   const discoverOpen = signal(false);
   const installOpen = signal(false);
   const deleting = signal(false);
@@ -512,7 +514,13 @@ function App() {
         ) : instance() && modsOpen() ? (
           <ModsPage
             instance={instance()!}
-            onBack={() => modsOpen.set(false)}
+            notice={modsNotice}
+            problem={modsProblem}
+            onBack={() => {
+              modsNotice.set(null);
+              modsProblem.set(null);
+              modsOpen.set(false);
+            }}
             onChanged={() => boot.refetch()}
           />
         ) : instance() ? (
@@ -527,6 +535,8 @@ function App() {
             }}
             onManageMods={() => {
               discoverOpen.set(false);
+              modsNotice.set(null);
+              modsProblem.set(null);
               modsOpen.set(true);
             }}
             memoryMb={memory()}

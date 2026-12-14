@@ -7,6 +7,7 @@ import { createHash } from "crypto";
 import fs from "fs/promises";
 import { entryName, MAX_WRITE_BYTES, readZip, relativePath, type ZipEntry } from "./archive";
 import { fetchVersionManifest, installGame, type InstalledGame, type InstallProgress, type ModLoader } from "./install";
+import { MAX_MOD_JAR_BYTES } from "./mod-jar";
 import { readModpackRecord, writeModpackRecord, type ModpackRecord } from "./modpack-record";
 
 const API = "https://api.modrinth.com/v2";
@@ -246,6 +247,20 @@ export async function projectVersions(projectId: string, signal?: AbortSignal): 
   return Array.isArray(body)
     ? body.map(parseVersion).filter((version): version is ModrinthVersion => version !== null)
     : [];
+}
+
+/**
+ * The version that ships a file with this SHA-1, as Modrinth indexes files;
+ * `null` when Modrinth has no file with it (a jar built elsewhere, or edited).
+ */
+export async function versionByFileHash(hash: string, signal?: AbortSignal): Promise<ModrinthVersion | null> {
+  const response = await fetch(`${API}/version_file/${encodeURIComponent(hash)}?algorithm=sha1`, {
+    headers: { Accept: "application/json" },
+    signal,
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Modrinth 返回 HTTP ${response.status}`);
+  return parseVersion(await response.json());
 }
 
 function loaderMatches(version: ModrinthVersion, loader: string | null): boolean {
@@ -946,6 +961,107 @@ export async function updateModpack(options: UpdateModpackOptions): Promise<Upda
   }
   await writeModpackRecord(options.instancePath, modpackRecord(options.project, options.version, applied.paths));
   return { count: applied.count, removed };
+}
+
+/** A mod file an instance holds that its modpack did not write. */
+export interface UserModFile {
+  /** Its file name in `mods/`, as the instance lists it. */
+  name: string;
+  path: string;
+  enabled: boolean;
+  /** The name the jar reports, for the notice listing what changed. */
+  title: string;
+}
+
+export interface UserModUpdate {
+  /** Its file name before the update. */
+  name: string;
+  title: string;
+  /** The version it reported before, or "" when it reported none. */
+  from: string;
+  to: string;
+}
+
+export interface UserModsUpdateResult {
+  updated: UserModUpdate[];
+  /** Files already on the newest version Modrinth has for this instance. */
+  current: number;
+  /** Files Modrinth does not index, or has no compatible version for. */
+  skipped: number;
+  failed: { name: string; reason: string }[];
+}
+
+/**
+ * Replaces each user mod with the newest Modrinth version that runs on the
+ * instance, found by the file's SHA-1 and kept enabled or disabled as it was.
+ * A mod Modrinth does not know, or that has no compatible version, is left
+ * alone; one failure does not stop the others.
+ */
+export async function updateUserMods(
+  gameVersion: string,
+  loader: string | null,
+  mods: UserModFile[],
+  signal?: AbortSignal,
+): Promise<UserModsUpdateResult> {
+  const result: UserModsUpdateResult = { updated: [], current: 0, skipped: 0, failed: [] };
+  const caches = new Map<string, Promise<ModrinthVersion[]>>();
+  const written = new Set<string>();
+  for (const mod of mods) {
+    try {
+      const info = await fs.stat(mod.path);
+      if (info.size > MAX_MOD_JAR_BYTES) throw new Error(`文件超过 ${readable(MAX_MOD_JAR_BYTES)}，无法读取`);
+      const sha1 = createHash("sha1").update(await fs.readFile(mod.path)).digest("hex");
+      const installed = await versionByFileHash(sha1, signal);
+      const projectId = installed?.projectId;
+      if (!installed || !projectId) {
+        result.skipped++;
+        continue;
+      }
+      let versions = caches.get(projectId);
+      if (!versions) {
+        versions = projectVersions(projectId, signal);
+        caches.set(projectId, versions);
+      }
+      const next = pickNewestCompatibleVersion(await versions, gameVersion, loader);
+      if (!next) {
+        result.skipped++;
+        continue;
+      }
+      if (next.id === installed.id) {
+        result.current++;
+        continue;
+      }
+      const file = next.files.find((entry) => entry.primary) ?? next.files[0];
+      if (!file) {
+        result.skipped++;
+        continue;
+      }
+      const name = entryName(file.filename);
+      if (!name.endsWith(".jar")) throw new Error(`${file.filename} 不是 .jar 模组`);
+      const targetName = mod.enabled ? name : `${name}.disabled`;
+      const directory = mod.path.slice(0, Math.max(0, mod.path.lastIndexOf("/")));
+      const target = `${directory}/${targetName}`;
+      if ((target !== mod.path && (await fs.exists(target))) || written.has(target)) {
+        throw new Error(`已存在 ${targetName}，未替换`);
+      }
+      const bytes = await download(file);
+      await fs.writeFile(target, bytes);
+      if (target !== mod.path) await fs.unlink(mod.path);
+      written.add(target);
+      result.updated.push({
+        name: mod.name,
+        title: mod.title,
+        from: installed.versionNumber,
+        to: next.versionNumber,
+      });
+    } catch (failure) {
+      result.failed.push({
+        name: mod.name,
+        reason: failure instanceof Error ? failure.message : String(failure),
+      });
+    }
+  }
+  return result;
 }
 
 async function installWorld(instancePath: string, bytes: Uint8Array, project: string): Promise<{ path: string; count: number }> {

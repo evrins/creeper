@@ -389,6 +389,9 @@ test("manages an instance's mods", async () => {
     await screen.waitFor("id:mods-scroll");
     await screen.waitFor("text:Alpha Mod");
     expect(screen.texts()).toContain("Beta Mod");
+    expect(screen.shows("id:mods-update-pack")).toBe(false);
+    expect(screen.shows("id:mods-update-user")).toBe(true);
+    expect(screen.shows("id:mods-group-user >> id:mod:alpha.jar")).toBe(true);
     expect(screen.texts()).toContain("· 版本 1.2.3");
     expect(screen.texts()).toContain("· 版本 0.4.0");
     expect(screen.texts()).toContain("已禁用");
@@ -427,6 +430,153 @@ test("manages an instance's mods", async () => {
 
     await screen.press("id:mods-back");
     await screen.waitFor("text:账号启动");
+  } finally {
+    await removeTree(root);
+  }
+});
+
+/** An instance whose pack wrote one mod and whose user installed another. */
+async function groupedModsFixture(): Promise<{
+  root: string;
+  instance: string;
+  packMod: Uint8Array;
+  userMod: Uint8Array;
+  updatedPackMod: Uint8Array;
+  updatedUserMod: Uint8Array;
+}> {
+  const root = `${os.homedir()}/.creeper-test-groups-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const instance = `${root}/versions/Pack Test`;
+  const encoder = new TextEncoder();
+  const jar = (id: string, name: string, version: string): Uint8Array =>
+    zipArchive([
+      {
+        name: "fabric.mod.json",
+        data: encoder.encode(JSON.stringify({ id, name, version })),
+      },
+    ]);
+  const packMod = jar("alpha", "Alpha Mod", "1.0.0");
+  const userMod = jar("beta", "Beta Mod", "0.4.0");
+  const updatedPackMod = jar("alpha", "Alpha Mod", "2.0.0");
+  const updatedUserMod = jar("beta", "Beta Mod", "0.5.0");
+  await fs.mkdir(`${instance}/mods`, { recursive: true });
+  await fs.writeFile(
+    `${instance}/Pack Test.json`,
+    JSON.stringify({
+      id: "Pack Test",
+      type: "release",
+      mainClass: "net.minecraft.client.main.Main",
+      javaVersion: { majorVersion: 21 },
+      libraries: [],
+      arguments: { game: [], jvm: [] },
+      patches: [
+        { id: "game", version: "1.21.4" },
+        { id: "fabric", version: "0.16.9" },
+      ],
+    }),
+  );
+  await fs.writeFile(
+    `${instance}/sjmclcfg.json`,
+    JSON.stringify({ name: "Pack Test", version: "1.21.4", modLoader: { loaderType: "fabric", version: "0.16.9" } }),
+  );
+  await fs.writeFile(`${instance}/mods/alpha.jar`, packMod);
+  await fs.writeFile(`${instance}/mods/beta.jar.disabled`, userMod);
+  await fs.writeFile(
+    `${instance}/creeper-modpack.json`,
+    JSON.stringify({
+      projectId: "adventure",
+      slug: "adventure",
+      title: "Adventure",
+      versionId: "v1",
+      versionNumber: "1.0",
+      files: ["mods/alpha.jar"],
+    }),
+  );
+  return { root, instance, packMod, userMod, updatedPackMod, updatedUserMod };
+}
+
+test("updates a modpack's mods and the user's own mods separately", async () => {
+  const fixture = await groupedModsFixture();
+  const { root, instance, userMod, updatedPackMod, updatedUserMod } = fixture;
+  const encoder = new TextEncoder();
+  const pack = zipArchive([
+    {
+      name: "modrinth.index.json",
+      data: encoder.encode(
+        JSON.stringify({
+          formatVersion: 1,
+          game: "minecraft",
+          versionId: "2.0",
+          name: "Adventure",
+          dependencies: { minecraft: "1.21.4", "fabric-loader": "0.16.9" },
+          files: [
+            {
+              path: "mods/alpha.jar",
+              hashes: {},
+              env: { client: "required" },
+              downloads: [dataUrl(updatedPackMod)],
+              fileSize: updatedPackMod.length,
+            },
+          ],
+        }),
+      ),
+    },
+  ]);
+  const version = (
+    id: string,
+    filename: string,
+    number: string,
+    bytes: Uint8Array,
+    published: string,
+    projectId?: string,
+  ) => ({
+    id,
+    project_id: projectId,
+    name: filename,
+    version_number: number,
+    version_type: "release",
+    game_versions: ["1.21.4"],
+    loaders: ["fabric"],
+    date_published: published,
+    files: [{ url: dataUrl(bytes), filename, primary: true, size: bytes.length, hashes: {} }],
+    dependencies: [],
+  });
+  const betaHash = newHash("sha1").update(userMod).digest("hex");
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/project/adventure/version": {
+          body: [version("v2", "Adventure-2.mrpack", "2.0", pack, "2025-02-01T00:00:00Z")],
+        },
+        [`GET https://api.modrinth.com/v2/version_file/${betaHash}?algorithm=sha1`]: {
+          body: version("beta-old", "beta.jar", "0.4.0", userMod, "2025-01-01T00:00:00Z", "beta-project"),
+        },
+        "GET https://api.modrinth.com/v2/project/beta-project/version": {
+          body: [version("beta-new", "beta-new.jar", "0.5.0", updatedUserMod, "2025-02-01T00:00:00Z", "beta-project")],
+        },
+      },
+    });
+    await screen.waitFor("text:Pack Test");
+    await screen.press("id:manage-mods");
+    await screen.waitFor("id:mods-group-pack");
+    expect(screen.shows("id:mods-group-pack >> id:mod:alpha.jar")).toBe(true);
+    expect(screen.shows("id:mods-group-pack >> id:mod:beta.jar.disabled")).toBe(false);
+    expect(screen.shows("id:mods-group-user >> id:mod:beta.jar.disabled")).toBe(true);
+    expect(screen.shows("id:mods-group-user >> id:mod:alpha.jar")).toBe(false);
+
+    screen.onDialog(() => "更新");
+    await screen.press("id:mods-update-pack");
+    await screen.waitFor("id:mods-notice");
+    expect(await fs.readFile(`${instance}/mods/alpha.jar`)).toEqual(updatedPackMod);
+    expect(JSON.parse(await fs.readFile(`${instance}/creeper-modpack.json`, "utf8")).versionId).toBe("v2");
+
+    await screen.press("id:mods-update-user");
+    await screen.waitUntil(() => screen.texts().some((text) => text.includes("已更新 1 个模组")));
+    expect(await fs.exists(`${instance}/mods/beta.jar.disabled`)).toBe(false);
+    expect(await fs.readFile(`${instance}/mods/beta-new.jar.disabled`)).toEqual(updatedUserMod);
   } finally {
     await removeTree(root);
   }

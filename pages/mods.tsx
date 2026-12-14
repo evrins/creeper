@@ -1,4 +1,17 @@
-import { computed, Image, openUrl, Picker, resource, Scroll, signal, Text, token, View, type PickedFile } from "nsh";
+import {
+  computed,
+  Image,
+  openUrl,
+  Picker,
+  resource,
+  Scroll,
+  signal,
+  Text,
+  token,
+  View,
+  type PickedFile,
+  type Signal,
+} from "nsh";
 import { AlertDialog, type AlertDialogResult } from "nsh/base";
 import {
   formatModSize,
@@ -9,6 +22,14 @@ import {
   type Instance,
   type ModEntry,
 } from "../minecraft";
+import {
+  loaderOf,
+  pickNewestCompatibleVersion,
+  projectVersions,
+  updateModpack,
+  updateUserMods,
+  type ModrinthVersion,
+} from "../modrinth";
 import { Badge, CreeperFace, Dot, formatDay, message } from "../ui";
 
 function ModRow(props: {
@@ -116,14 +137,102 @@ function ModRow(props: {
   );
 }
 
-export function ModsPage(props: { instance: Instance; onBack: () => void; onChanged: () => void }) {
+function ModGroup(props: {
+  title: string;
+  count: number;
+  hint: string;
+  testID: string;
+  updateTestID: string;
+  updateLabel: string;
+  busyLabel: string;
+  canUpdate: boolean;
+  busy: boolean;
+  emptyText: string;
+  pending: string | null;
+  mods: ModEntry[];
+  onUpdate: () => void;
+  onToggle: (entry: ModEntry) => void;
+  onRemove: (entry: ModEntry) => void;
+  onOpenPage: (entry: ModEntry) => void;
+}) {
+  return (
+    <View testID={props.testID} style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Text style={{ fontSize: 13, fontWeight: 700, color: token("foreground") }}>{props.title}</Text>
+        <Badge>{`${props.count} 个`}</Badge>
+        <Text style={{ flex: 1, minWidth: 0, fontSize: 10, color: token("muted-foreground"), numberOfLines: 1 }}>
+          {props.hint}
+        </Text>
+        {props.canUpdate ? (
+          <View
+            testID={props.updateTestID}
+            role="button"
+            accessibilityLabel={props.updateLabel}
+            accessibilityState={{ disabled: props.busy }}
+            onPress={props.onUpdate}
+            hoverStyle={props.busy ? undefined : { backgroundColor: token("muted") }}
+            style={{
+              height: 30,
+              paddingHorizontal: 12,
+              borderRadius: 8,
+              alignItems: "center",
+              justifyContent: "center",
+              borderWidth: 1,
+              borderColor: token("border"),
+              backgroundColor: token("background"),
+              opacity: props.busy ? 0.55 : 1,
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>
+              {props.busy ? props.busyLabel : props.updateLabel}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+      {props.mods.length === 0 ? (
+        <Text style={{ paddingVertical: 6, fontSize: 11, color: token("muted-foreground") }}>{props.emptyText}</Text>
+      ) : (
+        props.mods.map((entry) => (
+          <ModRow
+            mod={entry}
+            busy={props.pending === entry.name}
+            onToggle={() => props.onToggle(entry)}
+            onRemove={() => props.onRemove(entry)}
+            onOpenPage={() => props.onOpenPage(entry)}
+          />
+        ))
+      )}
+    </View>
+  );
+}
+
+export function ModsPage(props: {
+  instance: Instance;
+  notice: Signal<string | null>;
+  problem: Signal<string | null>;
+  onBack: () => void;
+  onChanged: () => void;
+}) {
   const mods = resource(async () => listMods(props.instance.path));
   const pending = signal<string | null>(null);
-  const problem = signal<string | null>(null);
-  const notice = signal<string | null>(null);
+  const problem = props.problem;
+  const notice = props.notice;
   const list = computed(() => mods() ?? []);
   const enabledCount = computed(() => list().filter((entry) => entry.enabled).length);
   const loading = computed(() => mods.state() === "unresolved" || mods.state() === "pending");
+  const packFiles = computed(() => {
+    const files = new Set<string>();
+    for (const path of props.instance.modpack?.files ?? []) {
+      if (path.startsWith("mods/")) files.add(path.slice("mods/".length));
+    }
+    return files;
+  });
+  function isPackMod(entry: ModEntry): boolean {
+    const name = entry.name.endsWith(".disabled") ? entry.name.slice(0, -".disabled".length) : entry.name;
+    return packFiles().has(name);
+  }
+  const packMods = computed(() => list().filter(isPackMod));
+  const userMods = computed(() => list().filter((entry) => !isPackMod(entry)));
 
   function changed() {
     props.onChanged();
@@ -181,6 +290,115 @@ export function ModsPage(props: { instance: Instance; onBack: () => void; onChan
     try {
       await removeMod(entry);
       changed();
+    } catch (failure) {
+      problem.set(message(failure));
+    } finally {
+      pending.set(null);
+    }
+  }
+
+  async function updatePack() {
+    const record = props.instance.modpack;
+    if (record === null || pending() !== null) return;
+    if (record.projectId === "") {
+      problem.set("该实例没有记录整合包项目，无法更新");
+      return;
+    }
+    problem.set(null);
+    notice.set(null);
+    const title = record.title || record.slug || "整合包";
+    pending.set("update-pack");
+    let version: ModrinthVersion | null = null;
+    try {
+      const versions = await projectVersions(record.projectId);
+      version = pickNewestCompatibleVersion(versions, props.instance.gameVersion, loaderOf(props.instance.loader));
+      if (!version) {
+        problem.set(`没有兼容 Minecraft ${props.instance.gameVersion} · ${props.instance.loader} 的新版本`);
+        return;
+      }
+      if (version.id === record.versionId) {
+        notice.set(`${title} 已是最新版本 ${version.versionNumber || version.name}`);
+        return;
+      }
+    } catch (failure) {
+      problem.set(message(failure));
+      return;
+    } finally {
+      pending.set(null);
+    }
+    if (version === null) return;
+    let answer: AlertDialogResult;
+    try {
+      answer = await AlertDialog.show({
+        title: "更新整合包",
+        description: `将把 ${title} 从 ${record.versionNumber || record.versionId} 更新到 ${version.versionNumber || version.name}，替换整合包管理的文件；世界、设置和自己安装的模组保留。`,
+        actions: [
+          { id: "cancel", label: "取消", role: "cancel" },
+          { id: "update", label: "更新" },
+        ],
+      });
+    } catch (failure) {
+      problem.set(message(failure));
+      return;
+    }
+    if (answer.action !== "update") return;
+    pending.set("update-pack");
+    try {
+      const result = await updateModpack({
+        instancePath: props.instance.path,
+        gameVersion: props.instance.gameVersion,
+        loader: props.instance.loader,
+        version,
+        project: { id: record.projectId, slug: record.slug, title },
+      });
+      notice.set(
+        `已将 ${title} 更新到 ${version.versionNumber || version.name}，写入 ${result.count} 个文件${result.removed > 0 ? `，移除 ${result.removed} 个旧文件` : ""}`,
+      );
+      changed();
+    } catch (failure) {
+      problem.set(message(failure));
+    } finally {
+      pending.set(null);
+    }
+  }
+
+  async function updateUser() {
+    if (pending() !== null) return;
+    const entries = userMods();
+    if (entries.length === 0) return;
+    let answer: AlertDialogResult;
+    try {
+      answer = await AlertDialog.show({
+        title: "更新自己安装的模组",
+        description: `将从 Modrinth 检查 ${entries.length} 个自己安装的模组，用兼容 Minecraft ${props.instance.gameVersion} 的最新版本替换；启用状态保留。`,
+        actions: [
+          { id: "cancel", label: "取消", role: "cancel" },
+          { id: "update", label: "更新" },
+        ],
+      });
+    } catch (failure) {
+      problem.set(message(failure));
+      return;
+    }
+    if (answer.action !== "update") return;
+    pending.set("update-user");
+    problem.set(null);
+    notice.set(null);
+    try {
+      const result = await updateUserMods(
+        props.instance.gameVersion,
+        loaderOf(props.instance.loader),
+        entries.map((entry) => ({ name: entry.name, path: entry.path, enabled: entry.enabled, title: entry.title })),
+      );
+      const parts: string[] = [];
+      if (result.updated.length > 0) parts.push(`已更新 ${result.updated.length} 个模组`);
+      if (result.current > 0) parts.push(`${result.current} 个已是最新版本`);
+      if (result.skipped > 0) parts.push(`${result.skipped} 个未在 Modrinth 找到兼容版本`);
+      notice.set(parts.length === 0 ? "没有需要更新的模组" : parts.join("，"));
+      if (result.failed.length > 0) {
+        problem.set(result.failed.map((failure) => `${failure.name}：${failure.reason}`).join("；"));
+      }
+      if (result.updated.length > 0) changed();
     } catch (failure) {
       problem.set(message(failure));
     } finally {
@@ -283,13 +501,15 @@ export function ModsPage(props: { instance: Instance; onBack: () => void; onChan
 
       {problem() ? (
         <Text testID="mods-error" style={{ fontSize: 11, color: token("destructive") }}>{problem()}</Text>
-      ) : notice() ? (
+      ) : null}
+      {notice() ? (
         <Text testID="mods-notice" style={{ fontSize: 11, color: token("primary") }}>{notice()}</Text>
-      ) : (
+      ) : null}
+      {!problem() && !notice() ? (
         <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
           名称、版本与图标读取自各模组 jar 自带的描述；启用状态在下次启动游戏时生效。
         </Text>
-      )}
+      ) : null}
 
       <Scroll testID="mods-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 8 }}>
         {loading() ? (
@@ -311,15 +531,52 @@ export function ModsPage(props: { instance: Instance; onBack: () => void; onChan
             <Text style={{ fontSize: 11, color: token("muted-foreground") }}>点击右上角“添加模组”导入 .jar 文件。</Text>
           </View>
         ) : (
-          list().map((entry) => (
-            <ModRow
-              mod={entry}
-              busy={pending() === entry.name}
-              onToggle={() => void toggle(entry)}
-              onRemove={() => void remove(entry)}
-              onOpenPage={() => void openPage(entry)}
+          <>
+            <ModGroup
+              testID="mods-group-pack"
+              title="整合包模组"
+              count={packMods().length}
+              hint={
+                props.instance.modpack
+                  ? `${props.instance.modpack.title || props.instance.modpack.slug} · 由整合包管理`
+                  : "此实例没有整合包记录"
+              }
+              updateTestID="mods-update-pack"
+              updateLabel="更新整合包"
+              busyLabel="正在更新…"
+              canUpdate={props.instance.modpack !== null && packMods().length > 0}
+              busy={pending() === "update-pack"}
+              emptyText={
+                props.instance.modpack
+                  ? "整合包没有写入模组文件。"
+                  : "此实例不是由 Creeper 安装的整合包，没有整合包管理的模组。"
+              }
+              pending={pending()}
+              mods={packMods()}
+              onUpdate={() => void updatePack()}
+              onToggle={(entry) => void toggle(entry)}
+              onRemove={(entry) => void remove(entry)}
+              onOpenPage={(entry) => void openPage(entry)}
             />
-          ))
+            <ModGroup
+              testID="mods-group-user"
+              title="自己安装的模组"
+              count={userMods().length}
+              hint="通过“添加模组”或 Modrinth 安装"
+              updateTestID="mods-update-user"
+              updateLabel="更新自己安装的模组"
+              busyLabel="正在更新…"
+              canUpdate={userMods().length > 0}
+              busy={pending() === "update-user"}
+              emptyText="没有自己安装的模组。"
+              pending={pending()}
+              mods={userMods()}
+              onUpdate={() => void updateUser()}
+              onToggle={(entry) => void toggle(entry)}
+              onRemove={(entry) => void remove(entry)}
+              onOpenPage={(entry) => void openPage(entry)}
+            />
+          </>
         )}
       </Scroll>
     </View>
