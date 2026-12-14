@@ -11,6 +11,8 @@ export interface ModJarInfo {
   version: string | null;
   /** The mod's icon as a `data:` URL, or `null` when the jar ships none. */
   iconUrl: string | null;
+  /** The mod's page as its metadata declares it, or `null` when it declares none. */
+  homepageUrl: string | null;
 }
 
 /** A jar bigger than this is listed by its file name without being read. */
@@ -34,6 +36,8 @@ interface Description {
   iconPath: string | null;
   /** The mod's id, for the icon path Fabric mods usually use. */
   id: string;
+  /** The mod's page, when its metadata declares an `https` one. */
+  homepageUrl: string | null;
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -50,6 +54,19 @@ function versionText(value: unknown): string | null {
   const version = text(value);
   // A template the build did not fill in names no version.
   return version === "" || version.includes("${") ? null : version;
+}
+
+/** An `https` URL the app can open, else `null`: the only scheme its `openUrl` grants. */
+function httpsUrl(value: unknown): string | null {
+  const url = text(value);
+  return url.startsWith("https://") && url.length > "https://".length ? url : null;
+}
+
+/** A loader's `contact` record: its homepage, else its source page. */
+function contactUrl(value: unknown): string | null {
+  const contact = record(value);
+  if (!contact) return null;
+  return httpsUrl(contact.homepage) ?? httpsUrl(contact.sources);
 }
 
 function decode(entries: ZipEntry[], name: string): string | null {
@@ -88,6 +105,7 @@ function fromFabric(json: Record<string, unknown>): Description {
     version: versionText(json.version),
     iconPath: iconPath(json.icon),
     id: text(json.id),
+    homepageUrl: contactUrl(json.contact),
   };
 }
 
@@ -99,6 +117,7 @@ function fromQuilt(json: Record<string, unknown>): Description {
     version: versionText(loader?.version),
     iconPath: iconPath(metadata?.icon),
     id: text(loader?.id),
+    homepageUrl: contactUrl(metadata?.contact),
   };
 }
 
@@ -119,13 +138,14 @@ function firstModsSection(toml: string): string | null {
 
 function fromToml(toml: string): Description {
   const section = firstModsSection(toml);
-  if (section === null) return { title: "", version: null, iconPath: null, id: "" };
+  if (section === null) return { title: "", version: null, iconPath: null, id: "", homepageUrl: null };
   const logo = tomlValue(section, "logoFile");
   return {
     title: tomlValue(section, "displayName") ?? "",
     version: versionText(tomlValue(section, "version") ?? ""),
     iconPath: logo === null || logo === "" ? null : logo,
     id: tomlValue(section, "modId") ?? "",
+    homepageUrl: httpsUrl(tomlValue(section, "displayURL")),
   };
 }
 
@@ -184,7 +204,7 @@ function loadIcon(bytes: Uint8Array, described: Description): string | null {
  * A jar that cannot be read, or declares none, is named by `fallbackTitle`.
  */
 export function readModJar(bytes: Uint8Array, fallbackTitle: string): ModJarInfo {
-  const fallback: ModJarInfo = { title: fallbackTitle, version: null, iconUrl: null };
+  const fallback: ModJarInfo = { title: fallbackTitle, version: null, iconUrl: null, homepageUrl: null };
   if (bytes.byteLength > MAX_MOD_JAR_BYTES) return fallback;
   let entries: ZipEntry[];
   try {
@@ -196,5 +216,5 @@ export function readModJar(bytes: Uint8Array, fallbackTitle: string): ModJarInfo
   if (!described) return fallback;
   const title = described.title === "" ? fallbackTitle : described.title;
   const version = described.version ?? manifestVersion(decode(entries, "META-INF/MANIFEST.MF"));
-  return { title, version, iconUrl: loadIcon(bytes, described) };
+  return { title, version, iconUrl: loadIcon(bytes, described), homepageUrl: described.homepageUrl };
 }

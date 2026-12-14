@@ -1,4 +1,4 @@
-import { computed, Image, Picker, resource, Scroll, signal, Text, token, View, type PickedFile } from "nsh";
+import { computed, Image, openUrl, Picker, resource, Scroll, signal, Text, token, View, type PickedFile } from "nsh";
 import { AlertDialog, type AlertDialogResult } from "nsh/base";
 import {
   formatModSize,
@@ -16,9 +16,11 @@ function ModRow(props: {
   busy: boolean;
   onToggle: () => void;
   onRemove: () => void;
+  onOpenPage: () => void;
 }) {
   const enabled = props.mod.enabled;
   const title = props.mod.title;
+  const page = props.mod.homepageUrl;
   return (
     <View
       testID={`mod:${props.mod.name}`}
@@ -67,6 +69,18 @@ function ModRow(props: {
           <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{`· ${formatDay(props.mod.modifiedMs)}`}</Text>
         </View>
       </View>
+      {page ? (
+        <View
+          testID={`mod-page:${props.mod.name}`}
+          role="link"
+          accessibilityLabel={`打开模组 ${title} 的页面`}
+          onPress={props.onOpenPage}
+          hoverStyle={{ backgroundColor: token("muted") }}
+          style={{ height: 30, paddingHorizontal: 9, borderRadius: 8, alignItems: "center", justifyContent: "center" }}
+        >
+          <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>页面</Text>
+        </View>
+      ) : null}
       <View
         testID={`mod-toggle:${props.mod.name}`}
         role="button"
@@ -114,6 +128,19 @@ export function ModsPage(props: { instance: Instance; onBack: () => void; onChan
   function changed() {
     props.onChanged();
     mods.refetch();
+  }
+
+  async function openPage(entry: ModEntry) {
+    const url = entry.homepageUrl;
+    if (url === null) return;
+    problem.set(null);
+    notice.set(null);
+    try {
+      const result = await openUrl(url);
+      if (!result.opened) problem.set(`没有可以打开 ${url} 的应用`);
+    } catch (failure) {
+      problem.set(message(failure));
+    }
   }
 
   async function toggle(entry: ModEntry) {
@@ -290,6 +317,7 @@ export function ModsPage(props: { instance: Instance; onBack: () => void; onChan
               busy={pending() === entry.name}
               onToggle={() => void toggle(entry)}
               onRemove={() => void remove(entry)}
+              onOpenPage={() => void openPage(entry)}
             />
           ))
         )}

@@ -523,6 +523,8 @@ export interface ModEntry {
   version: string | null;
   /** The mod's icon as a `data:` URL, or `null` when the jar ships none. */
   iconUrl: string | null;
+  /** The mod's page as its metadata declares it, or `null` when it declares none. */
+  homepageUrl: string | null;
 }
 
 /** A `.jar` about to be copied into an instance's `mods/` folder. */
@@ -544,7 +546,7 @@ function jarTitle(name: string): string {
 async function readJarInfo(path: string, size: number, modifiedMs: number, fallbackTitle: string): Promise<ModJarInfo> {
   const cached = JAR_INFO.get(path);
   if (cached && cached.size === size && cached.modifiedMs === modifiedMs) return cached.info;
-  let info: ModJarInfo = { title: fallbackTitle, version: null, iconUrl: null };
+  let info: ModJarInfo = { title: fallbackTitle, version: null, iconUrl: null, homepageUrl: null };
   if (size <= MAX_MOD_JAR_BYTES) {
     try {
       info = readModJar(await fs.readFile(path), fallbackTitle);

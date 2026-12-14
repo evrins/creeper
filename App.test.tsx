@@ -61,7 +61,13 @@ async function modFixture(): Promise<string> {
       {
         name: "fabric.mod.json",
         data: encoder.encode(
-          JSON.stringify({ id: "alpha", name: "Alpha Mod", version: "1.2.3", icon: "assets/alpha/icon.png" }),
+          JSON.stringify({
+            id: "alpha",
+            name: "Alpha Mod",
+            version: "1.2.3",
+            icon: "assets/alpha/icon.png",
+            contact: { homepage: "https://modrinth.com/mod/alpha" },
+          }),
         ),
       },
       {
@@ -387,6 +393,10 @@ test("manages an instance's mods", async () => {
     expect(screen.texts()).toContain("· 版本 0.4.0");
     expect(screen.texts()).toContain("已禁用");
 
+    expect(screen.shows("id:mod-page:beta.jar.disabled")).toBe(false);
+    await screen.press("id:mod-page:alpha.jar");
+    expect(screen.openedUrls()).toContain("https://modrinth.com/mod/alpha");
+
     await screen.press("id:mod-toggle:beta.jar.disabled");
     await screen.waitFor("id:mod-toggle:beta.jar");
     expect(await fs.exists(`${instance}/mods/beta.jar`)).toBe(true);
@@ -500,7 +510,15 @@ test("reads a mod jar's own name, version and icon", () => {
     zipArchive([
       {
         name: "fabric.mod.json",
-        data: encoder.encode(JSON.stringify({ id: "alpha", name: "Alpha Mod", version: "1.2.3", icon: "icon.png" })),
+        data: encoder.encode(
+          JSON.stringify({
+            id: "alpha",
+            name: "Alpha Mod",
+            version: "1.2.3",
+            icon: "icon.png",
+            contact: { homepage: "https://modrinth.com/mod/alpha", sources: "https://github.com/example/alpha" },
+          }),
+        ),
       },
       { name: "icon.png", data: new Uint8Array([1, 2, 3]) },
     ]),
@@ -509,12 +527,15 @@ test("reads a mod jar's own name, version and icon", () => {
   expect(fabric.title).toBe("Alpha Mod");
   expect(fabric.version).toBe("1.2.3");
   expect(fabric.iconUrl?.startsWith("data:image/png;base64,")).toBe(true);
+  expect(fabric.homepageUrl).toBe("https://modrinth.com/mod/alpha");
 
   const forge = readModJar(
     zipArchive([
       {
         name: "META-INF/mods.toml",
-        data: encoder.encode('modLoader="javafml"\n[[mods]]\nmodId="example"\ndisplayName="Forge Mod"\n'),
+        data: encoder.encode(
+          'modLoader="javafml"\n[[mods]]\nmodId="example"\ndisplayName="Forge Mod"\ndisplayURL="http://example.com/forge"\n',
+        ),
       },
       { name: "META-INF/MANIFEST.MF", data: encoder.encode("Manifest-Version: 1.0\r\nImplementation-Version: 3.0\r\n") },
     ]),
@@ -523,11 +544,13 @@ test("reads a mod jar's own name, version and icon", () => {
   expect(forge.title).toBe("Forge Mod");
   expect(forge.version).toBe("3.0");
   expect(forge.iconUrl).toBe(null);
+  expect(forge.homepageUrl).toBe(null);
 
   expect(readModJar(new Uint8Array([1, 2, 3]), "Plain")).toEqual({
     title: "Plain",
     version: null,
     iconUrl: null,
+    homepageUrl: null,
   });
 });
 
