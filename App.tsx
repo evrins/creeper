@@ -14,6 +14,12 @@ import {
 import { Input, Slider } from "nsh/base";
 import process from "process";
 import {
+  fetchVersionManifest,
+  installGame,
+  instanceNameProblem,
+  type MinecraftVersion,
+} from "./install";
+import {
   clampHeapMb,
   DEFAULT_GAME_ROOT,
   defaultHeapMb,
@@ -194,7 +200,9 @@ function Sidebar(props: {
   loading: boolean;
   error: string | null;
   settingsOpen: boolean;
+  installOpen: boolean;
   onSettings: () => void;
+  onInstall: () => void;
 }) {
   return (
     <View
@@ -215,7 +223,27 @@ function Sidebar(props: {
       <View style={{ height: 1, backgroundColor: token("sidebar-border") }} />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingTop: 18, paddingBottom: 8 }}>
         <Text style={{ fontSize: 11, fontWeight: 700, color: token("muted-foreground") }}>实例</Text>
-        <Text style={{ fontSize: 11, color: token("muted-foreground") }}>{props.instances.length > 0 ? `${props.instances.length}` : ""}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={{ fontSize: 11, color: token("muted-foreground") }}>{props.instances.length > 0 ? `${props.instances.length}` : ""}</Text>
+          <View
+            testID="install"
+            role="button"
+            accessibilityLabel="安装游戏实例"
+            accessibilityState={{ selected: props.installOpen }}
+            onPress={props.onInstall}
+            hoverStyle={{ backgroundColor: token("sidebar-accent") }}
+            style={{
+              width: 20,
+              height: 20,
+              borderRadius: 6,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: props.installOpen ? token("secondary") : "transparent",
+            }}
+          >
+            <Text style={{ fontSize: 14, fontWeight: 700, color: token("primary") }}>+</Text>
+          </View>
+        </View>
       </View>
       <Scroll style={{ flex: 1 }} contentStyle={{ paddingBottom: 10, gap: 1 }}>
         {props.loading ? (
@@ -223,7 +251,27 @@ function Sidebar(props: {
         ) : props.error ? (
           <Text style={{ paddingHorizontal: 18, paddingVertical: 12, fontSize: 12, color: token("destructive") }}>{props.error}</Text>
         ) : props.instances.length === 0 ? (
-          <Text style={{ paddingHorizontal: 18, paddingVertical: 12, fontSize: 12, color: token("muted-foreground") }}>未找到 SJMCL 实例</Text>
+          <View style={{ paddingHorizontal: 18, paddingVertical: 12, gap: 8 }}>
+            <Text style={{ fontSize: 12, color: token("muted-foreground") }}>未找到游戏实例</Text>
+            <View
+              testID="install-first"
+              role="button"
+              accessibilityLabel="安装游戏实例"
+              onPress={props.onInstall}
+              hoverStyle={{ backgroundColor: token("muted") }}
+              style={{
+                height: 30,
+                borderRadius: 8,
+                alignItems: "center",
+                justifyContent: "center",
+                borderWidth: 1,
+                borderColor: token("border"),
+                backgroundColor: token("background"),
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>安装游戏实例</Text>
+            </View>
+          </View>
         ) : (
           props.instances.map((instance, index) => (
             <InstanceRow
@@ -313,6 +361,299 @@ function LogConsole(props: { lines: string[]; onClear: () => void; ref: (node: S
   );
 }
 
+const VERSION_TYPE_LABEL: Record<string, string> = {
+  release: "正式版",
+  snapshot: "快照",
+  old_beta: "旧版 Beta",
+  old_alpha: "旧版 Alpha",
+};
+
+function InstallPage(props: {
+  roots: string[];
+  defaultRoot: number;
+  onBack: () => void;
+  onInstalled: (folder: string) => void;
+}) {
+  const manifest = resource(async (info) => fetchVersionManifest(info.signal));
+  const chosenRoot = signal(props.defaultRoot);
+  const chosenVersion = signal<string | null>(null);
+  const snapshots = signal(false);
+  const draft = signal("");
+  const phase = signal<string | null>(null);
+  const pending = signal(false);
+  const problem = signal<string | null>(null);
+  const notice = signal<string | null>(null);
+
+  const versions = computed(() => {
+    const list = manifest()?.versions ?? [];
+    return snapshots() ? list : list.filter((entry) => entry.type !== "snapshot");
+  });
+  const version = computed(() => {
+    const list = versions();
+    return list.find((entry) => entry.id === chosenVersion()) ?? list[0] ?? null;
+  });
+  const root = computed(() => props.roots[chosenRoot()] ?? props.roots[0] ?? null);
+  const loading = computed(() => manifest.state() === "unresolved" || manifest.state() === "pending");
+
+  let seededVersion = "";
+  effect(() => {
+    const current = version();
+    if (!current) return;
+    const previous = seededVersion;
+    if (draft() === "" || draft() === previous) draft.set(current.id);
+    seededVersion = current.id;
+  });
+
+  effect(() => {
+    const count = props.roots.length;
+    if (chosenRoot() >= count) chosenRoot.set(Math.max(0, count - 1));
+  });
+
+  function choose(entry: MinecraftVersion) {
+    const previous = version()?.id ?? "";
+    chosenVersion.set(entry.id);
+    if (draft() === "" || draft() === previous) draft.set(entry.id);
+    problem.set(null);
+    notice.set(null);
+  }
+
+  async function start() {
+    if (pending()) return;
+    const current = version();
+    if (!current) {
+      problem.set("没有可安装的 Minecraft 版本");
+      return;
+    }
+    const target = root();
+    if (!target) {
+      problem.set("请先在设置中添加游戏目录");
+      return;
+    }
+    const name = draft().trim() || current.id;
+    const invalid = instanceNameProblem(name);
+    if (invalid) {
+      problem.set(invalid);
+      return;
+    }
+    pending.set(true);
+    problem.set(null);
+    notice.set(null);
+    phase.set("准备安装…");
+    try {
+      const result = await installGame({
+        root: target,
+        version: current,
+        name,
+        onProgress: (progress) =>
+          phase.set(progress.total > 0 ? `${progress.label} ${progress.done}/${progress.total}` : progress.label),
+      });
+      notice.set(`已安装实例 ${result.name}（Minecraft ${result.version}）`);
+      phase.set(null);
+      props.onInstalled(result.folder);
+    } catch (failure) {
+      problem.set(message(failure));
+      phase.set(null);
+    } finally {
+      pending.set(false);
+    }
+  }
+
+  return (
+    <View testID="install-page" style={{ flex: 1, paddingHorizontal: 30, paddingVertical: 26, gap: 14 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <View
+          testID="install-back"
+          role="button"
+          accessibilityLabel="返回实例"
+          onPress={props.onBack}
+          hoverStyle={{ backgroundColor: token("muted") }}
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 10,
+            alignItems: "center",
+            justifyContent: "center",
+            borderWidth: 1,
+            borderColor: token("border"),
+            backgroundColor: token("background"),
+          }}
+        >
+          <Text style={{ fontSize: 16, fontWeight: 600, color: token("foreground") }}>←</Text>
+        </View>
+        <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Text style={{ fontSize: 25, fontWeight: 700, color: token("foreground") }}>安装游戏实例</Text>
+            <Badge>Mojang</Badge>
+          </View>
+          <Text style={{ fontSize: 11, color: token("muted-foreground"), numberOfLines: 1 }}>
+            下载原版客户端、库和资源；已有的库与资源不会重复下载。
+          </Text>
+        </View>
+      </View>
+
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>安装到</Text>
+        {props.roots.length === 0 ? (
+          <Text style={{ fontSize: 11, color: token("destructive") }}>没有游戏目录，请先在设置中添加。</Text>
+        ) : (
+          props.roots.map((entry, index) => {
+            const current = index === chosenRoot();
+            return (
+              <View
+                testID={`install-root:${index}`}
+                role="button"
+                accessibilityLabel={`安装到 ${entry}`}
+                accessibilityState={{ selected: current }}
+                onPress={() => chosenRoot.set(index)}
+                hoverStyle={{ backgroundColor: token("muted") }}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: current ? token("primary") : token("border"),
+                  backgroundColor: current ? token("secondary") : token("background"),
+                }}
+              >
+                <Text style={{ fontSize: 10, fontFamily: "Menlo", color: current ? token("foreground") : token("muted-foreground") }}>
+                  {entry}
+                </Text>
+              </View>
+            );
+          })
+        )}
+      </View>
+
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Input
+          testID="install-name"
+          accessibilityLabel="实例名称"
+          value={draft()}
+          placeholder="实例名称"
+          maxLength={64}
+          autoCapitalize="none"
+          autoCorrect={false}
+          onChange={(event) => draft.set(event.value)}
+          onSubmit={() => void start()}
+          style={{
+            flex: 1,
+            height: 40,
+            paddingHorizontal: 13,
+            fontSize: 13,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: token("input"),
+            backgroundColor: token("background"),
+            color: token("foreground"),
+          }}
+        />
+        <View
+          testID="install-start"
+          role="button"
+          accessibilityLabel="开始安装"
+          accessibilityState={{ disabled: pending() || version() === null }}
+          onPress={() => void start()}
+          hoverStyle={pending() ? undefined : { backgroundColor: token("ring") }}
+          style={{
+            height: 40,
+            paddingHorizontal: 20,
+            borderRadius: 10,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: token("primary"),
+            opacity: pending() || version() === null ? 0.45 : 1,
+          }}
+        >
+          <Text style={{ fontSize: 12, fontWeight: 700, color: token("primary-foreground") }}>
+            {pending() ? "正在安装…" : "安装"}
+          </Text>
+        </View>
+      </View>
+
+      {problem() ? (
+        <Text testID="install-error" style={{ fontSize: 11, color: token("destructive") }}>{problem()}</Text>
+      ) : notice() ? (
+        <Text testID="install-notice" style={{ fontSize: 11, color: token("primary") }}>{notice()}</Text>
+      ) : phase() ? (
+        <Text testID="install-progress" style={{ fontSize: 10, color: token("muted-foreground") }}>{phase()}</Text>
+      ) : (
+        <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
+          版本和客户端来自 Mojang；实例创建在所选目录的 versions/ 下。
+        </Text>
+      )}
+
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>Minecraft 版本</Text>
+        <View style={{ flex: 1 }} />
+        <View
+          testID="install-snapshots"
+          role="button"
+          accessibilityLabel="显示快照"
+          accessibilityState={{ selected: snapshots() }}
+          onPress={() => snapshots.update((value) => !value)}
+          hoverStyle={{ backgroundColor: token("muted") }}
+          style={{
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: snapshots() ? token("primary") : token("border"),
+            backgroundColor: snapshots() ? token("secondary") : token("background"),
+          }}
+        >
+          <Text style={{ fontSize: 10, fontWeight: 600, color: snapshots() ? token("foreground") : token("muted-foreground") }}>
+            显示快照
+          </Text>
+        </View>
+      </View>
+
+      {loading() ? (
+        <Text style={{ fontSize: 12, color: token("muted-foreground") }}>正在获取 Mojang 版本列表…</Text>
+      ) : manifest.error() ? (
+        <Text testID="install-manifest-error" style={{ fontSize: 12, color: token("destructive") }}>
+          {message(manifest.error())}
+        </Text>
+      ) : versions().length === 0 ? (
+        <Text style={{ fontSize: 12, color: token("muted-foreground") }}>Mojang 没有列出可安装的版本。</Text>
+      ) : (
+        <Scroll testID="install-versions" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 4 }}>
+          {versions().map((entry) => {
+            const current = entry.id === version()?.id;
+            return (
+              <View
+                testID={`install-version:${entry.id}`}
+                role="button"
+                accessibilityLabel={`Minecraft ${entry.id}`}
+                accessibilityState={{ selected: current }}
+                onPress={() => choose(entry)}
+                hoverStyle={{ backgroundColor: token("muted") }}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
+                  borderRadius: 9,
+                  borderWidth: 1,
+                  borderColor: current ? token("primary") : token("border"),
+                  backgroundColor: current ? token("secondary") : token("background"),
+                }}
+              >
+                <Text style={{ flex: 1, fontSize: 12, fontWeight: 600, fontFamily: "Menlo", color: token("foreground") }}>
+                  {entry.id}
+                </Text>
+                <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
+                  {VERSION_TYPE_LABEL[entry.type] ?? entry.type}
+                </Text>
+              </View>
+            );
+          })}
+        </Scroll>
+      )}
+    </View>
+  );
+}
+
 function App() {
   const selected = signal(0);
   const accounts = signal<string[]>([]);
@@ -320,6 +661,8 @@ function App() {
   const status = signal<Status>("idle");
   const logs = signal<string[]>([]);
   const settingsOpen = signal(false);
+  const installOpen = signal(false);
+  const pendingSelectFolder = signal<string | null>(null);
   const chosenMemory = signal<number | null>(null);
   const boot = resource(async () => {
     const [storedName, storedAccountsValue, storedAccount, memory, storedDirs, totalMb] = await Promise.all([
@@ -381,6 +724,19 @@ function App() {
   effect(() => {
     const list = instances();
     if (selected() >= list.length) selected.set(Math.max(0, list.length - 1));
+  });
+
+  effect(() => {
+    const folder = pendingSelectFolder();
+    if (folder === null) return;
+    const index = instances().findIndex((entry) => entry.folder === folder);
+    if (index < 0) return;
+    pendingSelectFolder.set(null);
+    selected.set(index);
+  });
+
+  effect(() => {
+    if (settingsOpen()) installOpen.set(false);
   });
 
   effect(() => {
@@ -460,6 +816,7 @@ function App() {
   function select(index: number) {
     selected.set(index);
     settingsOpen.set(false);
+    installOpen.set(false);
   }
 
   function stop() {
@@ -506,6 +863,11 @@ function App() {
   return (
     <View style={{ flex: 1, flexDirection: "row", backgroundColor: token("background") }}>
       <Sidebar
+        installOpen={installOpen()}
+        onInstall={() => {
+          settingsOpen.set(false);
+          installOpen.set(true);
+        }}
         instances={instances()}
         selected={selected()}
         onSelect={select}
@@ -515,7 +877,17 @@ function App() {
         onSettings={() => settingsOpen.set(true)}
       />
       <View style={{ flex: 1, minWidth: 0 }}>
-        {settingsOpen() ? (
+        {installOpen() ? (
+          <InstallPage
+            roots={gameDirs()}
+            defaultRoot={Math.max(0, gameDirs().indexOf(instance()?.root ?? ""))}
+            onBack={() => installOpen.set(false)}
+            onInstalled={(folder) => {
+              pendingSelectFolder.set(folder);
+              boot.refetch();
+            }}
+          />
+        ) : settingsOpen() ? (
           <SettingsPage
             accounts={accounts()}
             account={account()}
@@ -557,6 +929,23 @@ function App() {
               {error() ? "读取实例失败" : loading() ? "正在读取 SJMCL 实例…" : "没有可用的实例"}
             </Text>
             <Text style={{ fontSize: 12, color: token("muted-foreground") }}>{error() ?? "/Library/Application Support/SJMCL/minecraft/versions"}</Text>
+            <View
+              testID="install-empty"
+              role="button"
+              accessibilityLabel="安装游戏实例"
+              onPress={() => installOpen.set(true)}
+              hoverStyle={{ backgroundColor: token("ring") }}
+              style={{
+                height: 38,
+                paddingHorizontal: 18,
+                borderRadius: 9,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: token("primary"),
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: 700, color: token("primary-foreground") }}>安装游戏实例</Text>
+            </View>
           </View>
         )}
       </View>
