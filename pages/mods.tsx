@@ -23,11 +23,10 @@ import {
 import {
   loaderOf,
   pickNewestCompatibleVersion,
-  projectVersions,
-  updateModpack,
   updateUserMods,
   type ModrinthVersion,
 } from "../modrinth";
+import { projectVersionsFor, updateModpackFor } from "../sources";
 import { Badge, CreeperFace, message } from "../ui";
 import { ModGroup } from "./mods/mod-list";
 
@@ -132,10 +131,11 @@ export function ModsPage(props: {
     problem.set(null);
     notice.set(null);
     const title = record.title || record.slug || "整合包";
+    const source = record.source ?? "modrinth";
     pending.set("update-pack");
     let version: ModrinthVersion | null = null;
     try {
-      const versions = await projectVersions(record.projectId);
+      const versions = await projectVersionsFor(source, record.projectId);
       version = pickNewestCompatibleVersion(versions, props.instance.gameVersion, loaderOf(props.instance.loader));
       if (!version) {
         problem.set(`没有兼容 Minecraft ${props.instance.gameVersion} · ${props.instance.loader} 的新版本`);
@@ -169,7 +169,7 @@ export function ModsPage(props: {
     if (answer.action !== "update") return;
     pending.set("update-pack");
     try {
-      const result = await updateModpack({
+      const result = await updateModpackFor(source, {
         instancePath: props.instance.path,
         gameVersion: props.instance.gameVersion,
         loader: props.instance.loader,

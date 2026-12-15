@@ -3,21 +3,24 @@ import { recordInstalledContent } from "../../installed-content";
 import { instanceNameProblem, type Instance } from "../../minecraft";
 import {
   installableVersions,
-  installModpackFiles,
-  installModpackInstance,
   installProjectVersion,
   latestVersions,
   loaderOf,
   pickNewestCompatibleVersion,
   planDependencies,
-  projectVersions,
-  updateModpack,
   type ContentKind,
   type DependencyCandidate,
   type DependencyPlan,
   type ModrinthHit,
   type ModrinthVersion,
 } from "../../modrinth";
+import {
+  installModpackFilesFor,
+  installModpackInstanceFor,
+  projectVersionsFor,
+  sourceOf,
+  updateModpackFor,
+} from "../../sources";
 import { message } from "../../ui";
 import type { VersionChoice } from "./version-picker";
 
@@ -45,7 +48,8 @@ export async function fetchInstallChoice(
     setProblem(null);
     setPhase("正在获取版本…");
     try {
-      const versions = latestVersions(await projectVersions(hit.id));
+      const source = hit.source ?? "modrinth";
+      const versions = latestVersions(await projectVersionsFor(source, hit.id));
       if (versions.length === 0) {
         setProblem("该整合包没有可安装的版本");
         return;
@@ -77,7 +81,13 @@ export async function fetchInstallChoice(
   setProblem(null);
   setPhase("正在获取版本…");
   try {
-    const versions = installableVersions(await projectVersions(hit.id), kind, game.gameVersion, loader);
+    const source = hit.source ?? "modrinth";
+    const versions = installableVersions(
+      await projectVersionsFor(source, hit.id),
+      kind,
+      game.gameVersion,
+      loader,
+    );
     if (versions.length === 0) {
       setProblem(
         kind === "mod" || kind === "modpack"
@@ -136,7 +146,7 @@ export async function installAsNewInstance(
   setProblem(null);
   setPhase("正在准备整合包…");
   try {
-    const result = await installModpackInstance({
+    const result = await installModpackInstanceFor(sourceOf(hit), {
       root,
       name,
       version,
@@ -253,6 +263,7 @@ export async function installChosenVersion(
       if (version.projectId !== undefined) dependencies.delete(version.projectId);
     }
     let installed = 0;
+    const hitSource = sourceOf(hit);
     for (const [projectId, dependency] of dependencies) {
       const written = await installProjectVersion(instance.path, "mod", dependency.version, { reuse: true });
       installed += written.count;
@@ -264,10 +275,11 @@ export async function installChosenVersion(
         versionId: dependency.version.id,
         versionNumber: dependency.version.versionNumber,
         files: written.files,
+        source: dependency.version.source ?? hitSource,
       });
     }
     if (selected === "modpack") {
-      const files = await installModpackFiles({
+      const files = await installModpackFilesFor(hitSource, {
         instancePath: instance.path,
         version,
         project: { id: hit.id, slug: hit.slug, title: hit.title },
@@ -289,6 +301,7 @@ export async function installChosenVersion(
         versionId: version.id,
         versionNumber: version.versionNumber,
         files: result.files,
+        source: hitSource,
       });
       setNotice(
         `已将 ${hit.title} ${version.versionNumber || version.name} 安装到 ${result.path}${installed > 0 ? `，并安装 ${installed} 个依赖` : ""}`,
@@ -317,7 +330,8 @@ export async function updateInstalledModpack(
   setProblem(null);
   setPhase("正在检查整合包版本…");
   try {
-    const versions = await projectVersions(hit.id);
+    const source = record.source ?? sourceOf(hit);
+    const versions = await projectVersionsFor(source, hit.id);
     const loader = loaderOf(game.loader);
     const version = pickNewestCompatibleVersion(versions, game.gameVersion, loader);
     if (!version) {
@@ -347,7 +361,7 @@ export async function updateInstalledModpack(
     if (answer.action !== "install") return;
     setPending(hit.id);
     setPhase("正在下载整合包…");
-    const result = await updateModpack({
+    const result = await updateModpackFor(source, {
       instancePath: game.path,
       gameVersion: game.gameVersion,
       loader: game.loader,

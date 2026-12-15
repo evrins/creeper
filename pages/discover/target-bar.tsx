@@ -1,11 +1,13 @@
 import { Text, token, View } from "nsh";
 import { Input } from "nsh/base";
 import type { Instance } from "../../minecraft";
-import { CONTENT_KINDS, type ContentKind } from "../../modrinth";
+import { CONTENT_KINDS, type ContentKind, type ContentSource } from "../../modrinth";
+import { CONTENT_SOURCES, sourceName } from "../../sources";
 
 export function DiscoverTargetBar(props: {
   instances: Instance[];
   roots: string[];
+  source: ContentSource;
   kind: ContentKind;
   newModpack: boolean;
   chosenInstance: number;
@@ -21,10 +23,39 @@ export function DiscoverTargetBar(props: {
   onDraft: (value: string) => void;
   onSubmitSearch: () => void;
   onChangeKind: (kind: ContentKind) => void;
+  onChangeSource: (source: ContentSource) => void;
   onSelectWorld: (name: string) => void;
 }) {
   return (
     <View style={{ gap: 14 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>来源</Text>
+        {CONTENT_SOURCES.map((entry) => {
+          const current = entry.source === props.source;
+          return (
+            <View
+              testID={`discover-source:${entry.source}`}
+              role="button"
+              accessibilityLabel={entry.label}
+              accessibilityState={{ selected: current }}
+              onPress={() => props.onChangeSource(entry.source)}
+              hoverStyle={{ backgroundColor: token("muted") }}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 5,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: current ? token("primary") : token("border"),
+                backgroundColor: current ? token("secondary") : token("background"),
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: 600, color: current ? token("foreground") : token("muted-foreground") }}>
+                {entry.label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>
           {props.newModpack ? "新建实例" : "安装到"}
@@ -143,7 +174,7 @@ export function DiscoverTargetBar(props: {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Input
           testID="discover-search"
-          accessibilityLabel="搜索 Modrinth"
+          accessibilityLabel={`搜索 ${sourceName(props.source)}`}
           value={props.draft}
           placeholder="搜索整合包、模组、世界、资源包、光影、数据包"
           autoCapitalize="none"

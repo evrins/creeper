@@ -17,7 +17,11 @@ export function DiscoverHitCard(props: {
   onUpdate: () => void;
   onOpenPage: () => void;
 }) {
-  const installedPack = () => props.installedPack !== null && props.installedPack.projectId === props.hit.id;
+  const hitSource = props.hit.source ?? "modrinth";
+  const installedPack = () =>
+    props.installedPack !== null &&
+    props.installedPack.projectId === props.hit.id &&
+    (props.installedPack.source ?? "modrinth") === hitSource;
   const canUpdate = () => installedPack() && props.kind === "modpack" && !props.newModpack;
   return (
     <View

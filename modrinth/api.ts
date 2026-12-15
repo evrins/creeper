@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import fs from "fs/promises";
 import { MAX_WRITE_BYTES, relativePath } from "../archive";
+import { curseforgeApiKey } from "../curseforge/key";
 import {
   CONTENT_KINDS,
   type ContentKind,
@@ -216,7 +217,18 @@ export async function download(file: ModrinthFile): Promise<Uint8Array> {
   if (file.size > MAX_WRITE_BYTES) {
     throw new Error(`${file.filename} 为 ${readable(file.size)}，超过运行时单次写入上限 ${readable(MAX_WRITE_BYTES)}`);
   }
-  const response = await fetch(file.url);
+  let url = file.url;
+  if (url === "" && file.resolveUrl) {
+    const response = await fetch(file.resolveUrl, {
+      headers: { Accept: "application/json", "x-api-key": await curseforgeApiKey() },
+    });
+    if (!response.ok) throw new Error(`CurseForge 返回 HTTP ${response.status}`);
+    const body = record(await response.json());
+    url = text(body?.data);
+    if (url === "") throw new Error(`无法取得 ${file.filename} 的下载地址`);
+  }
+  if (url === "") throw new Error(`${file.filename} 没有下载地址`);
+  const response = await fetch(url);
   if (!response.ok) throw new Error(`下载 ${file.filename} 失败（HTTP ${response.status}）`);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength > MAX_WRITE_BYTES) {

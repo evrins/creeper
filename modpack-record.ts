@@ -3,6 +3,7 @@
 // while leaving worlds, options and user mods alone.
 import fs from "fs/promises";
 import { relativePath } from "./archive";
+import type { ContentSource } from "./modrinth/types";
 
 export const MODPACK_RECORD_FILE = "creeper-modpack.json";
 
@@ -14,6 +15,8 @@ export interface ModpackRecord {
   versionNumber: string;
   /** Files the pack wrote, relative to the instance, as the last install left them. */
   files: string[];
+  /** Where the pack came from; older records are Modrinth's. */
+  source?: ContentSource;
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -54,6 +57,7 @@ export async function readModpackRecord(instancePath: string): Promise<ModpackRe
     versionId: entry.versionId,
     versionNumber: text(entry.versionNumber),
     files: [...new Set(files)],
+    source: entry.source === "curseforge" ? "curseforge" : "modrinth",
   };
 }
 

@@ -1,6 +1,29 @@
+import { curseForgeProjectTitles, curseForgeVersions } from "../curseforge/api";
 import { projectTitles, projectVersions, versionById } from "./api";
-import type { DependencyCandidate, DependencyPlan, ModrinthDependency, ModrinthVersion } from "./types";
+import type {
+  ContentSource,
+  DependencyCandidate,
+  DependencyPlan,
+  ModrinthDependency,
+  ModrinthVersion,
+} from "./types";
 import { pickProjectVersion, runsOn } from "./versions";
+
+function versionsOf(source: ContentSource, projectId: string, signal?: AbortSignal): Promise<ModrinthVersion[]> {
+  return source === "curseforge"
+    ? curseForgeVersions(projectId, signal)
+    : projectVersions(projectId, signal);
+}
+
+function titlesOf(
+  source: ContentSource,
+  ids: string[],
+  signal?: AbortSignal,
+): Promise<Map<string, string>> {
+  return source === "curseforge"
+    ? curseForgeProjectTitles(ids, signal)
+    : projectTitles(ids, signal);
+}
 
 type DependencyNote =
   | { kind: "unsupported"; projectId: string }
@@ -21,6 +44,7 @@ async function resolveRequiredTree(
   loader: string | null,
   signal?: AbortSignal,
 ): Promise<{ candidates: DependencyCandidate[]; conflicts: string[] }> {
+  const source: ContentSource = root.source ?? "modrinth";
   const candidates: DependencyCandidate[] = [];
   const notes: DependencyNote[] = [];
   const seen = new Set<string>();
@@ -29,10 +53,10 @@ async function resolveRequiredTree(
   const pinned = new Map<string, Set<string>>();
   const cache = new Map<string, Promise<ModrinthVersion[]>>();
 
-  const versionsOf = (projectId: string): Promise<ModrinthVersion[]> => {
+  const projectVersionsOf = (projectId: string): Promise<ModrinthVersion[]> => {
     let pending = cache.get(projectId);
     if (!pending) {
-      pending = projectVersions(projectId, signal);
+      pending = versionsOf(source, projectId, signal);
       cache.set(projectId, pending);
     }
     return pending;
@@ -61,7 +85,7 @@ async function resolveRequiredTree(
         let projectId = dependency.projectId;
         let versions: ModrinthVersion[];
         if (projectId === null) {
-          if (dependency.versionId === null) {
+          if (dependency.versionId === null || source === "curseforge") {
             notes.push({ kind: "unresolved", projectId: null, fileName: dependency.fileName });
             return null;
           }
@@ -80,7 +104,7 @@ async function resolveRequiredTree(
           versions = [exact];
         } else {
           try {
-            versions = await versionsOf(projectId);
+            versions = await projectVersionsOf(projectId);
           } catch (failure) {
             if (signal?.aborted) throw failure;
             notes.push({ kind: "unresolved", projectId, fileName: dependency.fileName });
@@ -140,8 +164,8 @@ async function resolveRequiredTree(
   for (const note of notes) {
     if (note.projectId !== null && !note.projectId.startsWith("version:")) ids.add(note.projectId);
   }
-  if (root.projectId !== undefined) ids.add(root.projectId);
-  const titles = await projectTitles([...ids], signal);
+  if (root.projectId !== undefined && (candidates.length > 0 || notes.length > 0)) ids.add(root.projectId);
+  const titles = await titlesOf(source, [...ids], signal);
   for (const candidate of candidates) candidate.title = titles.get(candidate.projectId) ?? candidate.projectId;
 
   const name = (id: string | null): string => {
@@ -169,12 +193,13 @@ async function resolveOptional(
   dependency: ModrinthDependency,
   gameVersion: string,
   loader: string | null,
+  source: ContentSource,
   signal?: AbortSignal,
 ): Promise<DependencyCandidate | null> {
   let projectId = dependency.projectId;
   let versions: ModrinthVersion[];
   if (projectId === null) {
-    if (dependency.versionId === null) return null;
+    if (dependency.versionId === null || source === "curseforge") return null;
     let exact: ModrinthVersion | null;
     try {
       exact = await versionById(dependency.versionId, signal);
@@ -187,7 +212,7 @@ async function resolveOptional(
     versions = [exact];
   } else {
     try {
-      versions = await projectVersions(projectId, signal);
+      versions = await versionsOf(source, projectId, signal);
     } catch (failure) {
       if (signal?.aborted) throw failure;
       return null;
@@ -222,6 +247,7 @@ export async function planDependencies(
   loader: string | null,
   signal?: AbortSignal,
 ): Promise<DependencyPlan> {
+  const source: ContentSource = version.source ?? "modrinth";
   const required = await resolveRequiredTree(version, gameVersion, loader, signal);
   const requiredIds = new Set(required.candidates.map((candidate) => candidate.projectId));
   const optional: DependencyCandidate[] = [];
@@ -234,14 +260,14 @@ export async function planDependencies(
         if (seen.has(key)) return null;
         seen.add(key);
         if (dependency.projectId !== null && requiredIds.has(dependency.projectId)) return null;
-        return resolveOptional(dependency, gameVersion, loader, signal);
+        return resolveOptional(dependency, gameVersion, loader, source, signal);
       }),
   );
   for (const candidate of resolved) if (candidate !== null) optional.push(candidate);
 
   const ids = new Set<string>();
   for (const candidate of optional) if (!candidate.projectId.startsWith("version:")) ids.add(candidate.projectId);
-  const titles = await projectTitles([...ids], signal);
+  const titles = await titlesOf(source, [...ids], signal);
   for (const candidate of optional) candidate.title = titles.get(candidate.projectId) ?? candidate.title;
 
   return { required: required.candidates, optional, conflicts: required.conflicts };

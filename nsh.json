@@ -27,6 +27,8 @@
         "xsts.auth.xboxlive.com",
         "api.modrinth.com",
         "cdn.modrinth.com",
+        "api.curseforge.com",
+        "*.forgecdn.net",
         "meta.fabricmc.net",
         "maven.fabricmc.net",
         "meta.quiltmc.org",
@@ -58,6 +60,9 @@
         "java",
         "sysctl",
         "curl"
+      ],
+      "env": [
+        "CURSEFORGE_API_KEY"
       ]
     }
   }

@@ -6,12 +6,17 @@ import {
   listWorlds,
   loaderOf,
   matchInstalledContent,
-  projectPageUrl,
-  searchProjects,
   type ContentKind,
+  type ContentSource,
   type ModrinthHit,
   type ModrinthVersion,
 } from "../modrinth";
+import {
+  projectPageUrlFor,
+  searchContent,
+  sourceName,
+  sourceOf,
+} from "../sources";
 import { Badge, CreeperFace, message } from "../ui";
 import { fetchInstallChoice, installChosenVersion, updateInstalledModpack } from "./discover/actions";
 import { DiscoverHitCard } from "./discover/hit-card";
@@ -19,7 +24,7 @@ import { DiscoverHitSkeletonList, LoadingLabel } from "./discover/loading";
 import { DiscoverTargetBar } from "./discover/target-bar";
 import { VersionPickerOverlay, type VersionChoice } from "./discover/version-picker";
 
-type SearchRequest = { kind: ContentKind; query: string; nonce: number };
+type SearchRequest = { source: ContentSource; kind: ContentKind; query: string; nonce: number };
 type SearchSource = { request: SearchRequest; loader: string | null };
 
 /** How close to the end of the list, in points, the next page starts loading. */
@@ -33,7 +38,7 @@ export function DiscoverPage(props: {
   /** Called with a new instance's folder once a modpack creates one. */
   onInstalled: (folder: string) => void;
 }) {
-  const request = signal<SearchRequest>({ kind: "modpack", query: "", nonce: 0 });
+  const request = signal<SearchRequest>({ source: "modrinth", kind: "modpack", query: "", nonce: 0 });
   const chosenInstance = signal(props.defaultIndex);
   const currentRoot = props.instances[props.defaultIndex]?.root;
   const chosenRoot = signal(currentRoot === undefined ? 0 : Math.max(0, props.roots.indexOf(currentRoot)));
@@ -75,11 +80,12 @@ export function DiscoverPage(props: {
   });
   const kind = computed(() => request().kind);
   const searchLoader = computed(() => (kind() === "mod" ? loaderOf(target()?.loader ?? "") : null));
+  const contentSource = computed(() => request().source);
   const searchSource = computed<SearchSource>(() => ({ request: request(), loader: searchLoader() }));
   const search = resource(
     () => searchSource(),
     (source, info) =>
-      searchProjects(source.request.kind, source.request.query, {
+      searchContent(source.request.source, source.request.kind, source.request.query, {
         loader: source.loader,
         signal: info.signal,
       }),
@@ -133,8 +139,20 @@ export function DiscoverPage(props: {
     setProblem: (value: string | null) => problem.set(value),
   };
 
+  function changeSource(next: ContentSource) {
+    if (next === contentSource()) return;
+    request.update((previous) => ({
+      source: next,
+      kind: previous.kind,
+      query: draft().trim(),
+      nonce: previous.nonce + 1,
+    }));
+    notice.set(null);
+    problem.set(null);
+  }
+
   function changeKind(next: ContentKind) {
-    request.update((previous) => ({ kind: next, query: "", nonce: previous.nonce + 1 }));
+    request.update((previous) => ({ ...previous, kind: next, query: "", nonce: previous.nonce + 1 }));
     draft.set("");
     if (next !== "modpack") creatingInstance.set(false);
     if (next === "modpack" && props.instances.length === 0 && props.roots.length > 0) creatingInstance.set(true);
@@ -144,7 +162,7 @@ export function DiscoverPage(props: {
 
   function submitSearch() {
     const value = draft().trim();
-    request.update((previous) => ({ kind: previous.kind, query: value, nonce: previous.nonce + 1 }));
+    request.update((previous) => ({ ...previous, query: value, nonce: previous.nonce + 1 }));
     notice.set(null);
     problem.set(null);
   }
@@ -156,7 +174,7 @@ export function DiscoverPage(props: {
     morePending.set(true);
     moreError.set(null);
     try {
-      const next = await searchProjects(source.request.kind, source.request.query, {
+      const next = await searchContent(source.request.source, source.request.kind, source.request.query, {
         offset,
         loader: source.loader,
       });
@@ -214,7 +232,7 @@ export function DiscoverPage(props: {
   }
 
   async function openPage(hit: ModrinthHit) {
-    const url = projectPageUrl(kind(), hit.slug);
+    const url = projectPageUrlFor(sourceOf(hit), kind(), hit.slug, hit.pageUrl);
     problem.set(null);
     notice.set(null);
     try {
@@ -261,7 +279,7 @@ export function DiscoverPage(props: {
         <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <Text style={{ fontSize: 25, fontWeight: 700, color: token("foreground") }}>发现</Text>
-            <Badge>Modrinth</Badge>
+            <Badge>{sourceName(contentSource())}</Badge>
           </View>
           <Text style={{ fontSize: 11, color: token("muted-foreground"), numberOfLines: 1 }}>
             {newModpack()
@@ -278,6 +296,7 @@ export function DiscoverPage(props: {
       <DiscoverTargetBar
         instances={props.instances}
         roots={props.roots}
+        source={contentSource()}
         kind={kind()}
         newModpack={newModpack()}
         chosenInstance={chosenInstance()}
@@ -300,6 +319,7 @@ export function DiscoverPage(props: {
         onDraft={(value) => draft.set(value)}
         onSubmitSearch={submitSearch}
         onChangeKind={changeKind}
+        onChangeSource={changeSource}
         onSelectWorld={(name) => chosenWorld.set(name)}
       />
 
@@ -314,10 +334,10 @@ export function DiscoverPage(props: {
           {newModpack()
             ? "整合包会成为新的游戏实例：Minecraft 版本和加载器取自整合包，客户端、库和资源与已有实例共享。"
             : kind() === "world"
-              ? "Modrinth 没有独立的世界存档分类：此处列出 worldgen 世界生成内容，jar 装为模组，含 level.dat 的 zip 装为世界，其他 zip 装为所选世界的数据包。"
+              ? `${sourceName(contentSource())} 没有独立的世界存档分类：此处列出 worldgen 世界生成内容，jar 装为模组，含 level.dat 的 zip 装为世界，其他 zip 装为所选世界的数据包。`
               : game()
-                ? `内容来自 Modrinth，${label()}会下载到 ${game()!.path}`
-                : "内容来自 Modrinth；选择上方的一个游戏实例后即可安装。"}
+                ? `内容来自 ${sourceName(contentSource())}，${label()}会下载到 ${game()!.path}`
+                : `内容来自 ${sourceName(contentSource())}；选择上方的一个游戏实例后即可安装。`}
         </Text>
       )}
 
@@ -333,7 +353,7 @@ export function DiscoverPage(props: {
       >
         {loading() ? (
           <View testID="discover-loading" style={{ gap: 2 }}>
-            <LoadingLabel>正在搜索 Modrinth…</LoadingLabel>
+            <LoadingLabel>{`正在搜索 ${sourceName(contentSource())}…`}</LoadingLabel>
             <DiscoverHitSkeletonList />
           </View>
         ) : search.error() ? (

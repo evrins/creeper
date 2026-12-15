@@ -1,5 +1,7 @@
 import type { InstalledGame, InstallProgress, ModLoader } from "../install";
 
+export type ContentSource = "modrinth" | "curseforge";
+
 export type ContentKind = "modpack" | "mod" | "world" | "resourcepack" | "shader" | "datapack";
 
 export const CONTENT_KINDS: { kind: ContentKind; label: string; projectType: string }[] = [
@@ -26,6 +28,10 @@ export interface ModrinthHit {
   dateModified: string;
   /** The Minecraft versions the project released for. */
   versions: string[];
+  /** Where the project is hosted; older hits are Modrinth's. */
+  source?: ContentSource;
+  /** The project page the API named, when it has one. */
+  pageUrl?: string;
 }
 
 export interface ModrinthSearch {
@@ -40,6 +46,8 @@ export interface ModrinthFile {
   /** Bytes, when the API reported them. */
   size: number;
   hashes: Record<string, string>;
+  /** An API URL that resolves the download URL when `url` is empty (CurseForge). */
+  resolveUrl?: string;
 }
 
 /** How a version relates to another project: installed with it, offered, or refused. */
@@ -66,6 +74,8 @@ export interface ModrinthVersion {
   published: string;
   files: ModrinthFile[];
   dependencies: ModrinthDependency[];
+  /** Where the version is hosted; older versions are Modrinth's. */
+  source?: ContentSource;
 }
 
 export interface SearchOptions {

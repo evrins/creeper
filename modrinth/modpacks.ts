@@ -161,7 +161,7 @@ export async function installModpackFiles(options: ModpackFilesOptions): Promise
   return applied;
 }
 
-async function removeManagedFile(instancePath: string, relative: string): Promise<boolean> {
+export async function removeManagedFile(instancePath: string, relative: string): Promise<boolean> {
   let path: string;
   try {
     path = relativePath(relative);

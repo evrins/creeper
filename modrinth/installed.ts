@@ -5,7 +5,7 @@ import { listMods } from "../minecraft/mods";
 import type { ModEntry } from "../minecraft/types";
 import { readContentRecord } from "../installed-content";
 import { listWorlds } from "./install";
-import type { ContentKind, ModrinthHit } from "./types";
+import type { ContentKind, ContentSource, ModrinthHit } from "./types";
 
 export interface InstalledContent {
   kind: ContentKind;
@@ -13,6 +13,8 @@ export interface InstalledContent {
   slug: string;
   /** The installed version when known, else "". */
   version: string;
+  /** Where the project came from; absent for name-only matches. */
+  source?: ContentSource;
 }
 
 const PAGE_KINDS: Record<string, ContentKind> = {
@@ -21,6 +23,14 @@ const PAGE_KINDS: Record<string, ContentKind> = {
   resourcepack: "resourcepack",
   shader: "shader",
   datapack: "datapack",
+};
+
+const CURSEFORGE_PAGE_KINDS: Record<string, ContentKind> = {
+  "mc-mods": "mod",
+  modpacks: "modpack",
+  "texture-packs": "resourcepack",
+  shaders: "shader",
+  worlds: "world",
 };
 
 function normalize(value: string): string {
@@ -42,6 +52,23 @@ function modrinthPage(url: string | null): { kind: ContentKind; slug: string } |
     if (type === "project") return { kind: "mod", slug };
     const kind = PAGE_KINDS[type];
     return kind ? { kind, slug } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The project kind and slug a CurseForge page URL names, else null. */
+function curseforgePage(url: string | null): { kind: ContentKind; slug: string } | null {
+  if (url === null) return null;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    if (host !== "curseforge.com" && !host.endsWith(".curseforge.com")) return null;
+    const segments = parsed.pathname.split("/").filter((segment) => segment !== "");
+    if (segments.length < 3 || segments[0].toLowerCase() !== "minecraft") return null;
+    const kind = CURSEFORGE_PAGE_KINDS[segments[1].toLowerCase()];
+    const slug = normalize(decodeURIComponent(segments[2]));
+    return kind && slug !== "" ? { kind, slug } : null;
   } catch {
     return null;
   }
@@ -77,15 +104,21 @@ async function directoryNames(directory: string): Promise<string[]> {
   }
 }
 
-/** The Modrinth projects installed in an instance, across every content kind. */
+/** The projects installed in an instance, across every content kind and source. */
 export async function listInstalledContent(instancePath: string): Promise<InstalledContent[]> {
   const entries: InstalledContent[] = [];
   const seen = new Set<string>();
-  function add(kind: ContentKind, projectId: string, slug: string, version: string): void {
-    const key = `${kind}\0${normalize(projectId)}\0${normalize(slug)}`;
+  function add(
+    kind: ContentKind,
+    projectId: string,
+    slug: string,
+    version: string,
+    source?: ContentSource,
+  ): void {
+    const key = `${kind}\0${source ?? ""}\0${normalize(projectId)}\0${normalize(slug)}`;
     if (seen.has(key)) return;
     seen.add(key);
-    entries.push({ kind, projectId, slug, version });
+    entries.push({ kind, projectId, slug, version, ...(source === undefined ? {} : { source }) });
   }
 
   for (const entry of await readContentRecord(instancePath)) {
@@ -97,7 +130,7 @@ export async function listInstalledContent(instancePath: string): Promise<Instal
       }
     }
     if (!present) continue;
-    add(entry.kind, entry.projectId, entry.slug, entry.versionNumber || entry.versionId);
+    add(entry.kind, entry.projectId, entry.slug, entry.versionNumber || entry.versionId, entry.source ?? "modrinth");
   }
 
   let mods: ModEntry[] = [];
@@ -109,7 +142,9 @@ export async function listInstalledContent(instancePath: string): Promise<Instal
   for (const mod of mods) {
     const version = mod.version ?? "";
     const page = modrinthPage(mod.homepageUrl);
-    if (page) add(page.kind, "", page.slug, version);
+    if (page) add(page.kind, "", page.slug, version, "modrinth");
+    const cursePage = curseforgePage(mod.homepageUrl);
+    if (cursePage) add(cursePage.kind, "", cursePage.slug, version, "curseforge");
     const base = baseName(mod.name);
     if (base !== "") add("mod", "", base, version);
     const title = normalize(mod.title.replace(/\s+/g, "-"));
@@ -143,8 +178,10 @@ export function matchInstalledContent(
 ): InstalledContent | null {
   const id = normalize(hit.id);
   const slug = normalize(hit.slug);
+  const source = hit.source ?? "modrinth";
   for (const entry of entries) {
     if (entry.kind !== kind) continue;
+    if (entry.source !== undefined && entry.source !== source) continue;
     const projectId = normalize(entry.projectId);
     const entrySlug = normalize(entry.slug);
     if (projectId !== "" && (projectId === id || projectId === slug)) return entry;

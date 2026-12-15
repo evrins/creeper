@@ -3,7 +3,7 @@
 // when a jar carries no metadata and older installs left no trace.
 import fs from "fs/promises";
 import { relativePath } from "./archive";
-import type { ContentKind } from "./modrinth/types";
+import type { ContentKind, ContentSource } from "./modrinth/types";
 
 export const CONTENT_RECORD_FILE = "creeper-content.json";
 
@@ -16,6 +16,8 @@ export interface InstalledContentRecord {
   versionNumber: string;
   /** Files or folders the install wrote, relative to the instance. */
   files: string[];
+  /** Where the project came from; older records are Modrinth's. */
+  source?: ContentSource;
 }
 
 const KINDS: ContentKind[] = ["modpack", "mod", "world", "resourcepack", "shader", "datapack"];
@@ -66,6 +68,7 @@ export async function readContentRecord(instancePath: string): Promise<Installed
       versionId: text(entry.versionId),
       versionNumber: text(entry.versionNumber),
       files: [...new Set(files)],
+      ...(entry.source === "curseforge" || entry.source === "modrinth" ? { source: entry.source } : {}),
     });
   }
   return entries;
@@ -79,10 +82,14 @@ async function writeContentRecord(instancePath: string, entries: InstalledConten
 export async function recordInstalledContent(instancePath: string, entry: InstalledContentRecord): Promise<void> {
   const entries = await readContentRecord(instancePath);
   const files = new Set(entry.files);
+  const source = entry.source ?? "modrinth";
   const kept = entries.filter(
     (existing) =>
-      !(existing.kind === entry.kind && existing.projectId === entry.projectId) &&
-      !existing.files.some((file) => files.has(file)),
+      !(
+        existing.kind === entry.kind &&
+        existing.projectId === entry.projectId &&
+        (existing.source ?? "modrinth") === source
+      ) && !existing.files.some((file) => files.has(file)),
   );
   kept.push(entry);
   await writeContentRecord(instancePath, kept);
