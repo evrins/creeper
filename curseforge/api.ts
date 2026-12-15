@@ -9,6 +9,7 @@ import type {
   ModrinthSearch,
   ModrinthVersion,
   SearchOptions,
+  SearchSort,
 } from "../modrinth/types";
 
 export const CURSEFORGE_API = "https://api.curseforge.com/v1";
@@ -37,6 +38,15 @@ const LOADER_LABELS: Record<string, string> = {
   fabric: "fabric",
   quilt: "quilt",
   neoforge: "neoforge",
+};
+
+/** CurseForge's ModsSearchSortField and direction for each sort. */
+const SORT_FIELDS: Record<SearchSort, { field: number; order: "asc" | "desc" }> = {
+  popularity: { field: 2, order: "desc" },
+  downloads: { field: 6, order: "desc" },
+  name: { field: 4, order: "asc" },
+  updated: { field: 3, order: "desc" },
+  created: { field: 11, order: "desc" },
 };
 
 function idText(value: unknown): string {
@@ -254,8 +264,9 @@ export async function searchCurseForge(
   params.set("searchFilter", query);
   params.set("index", String(options.offset ?? 0));
   params.set("pageSize", String(SEARCH_LIMIT));
-  params.set("sortField", "2");
-  params.set("sortOrder", "desc");
+  const sort = SORT_FIELDS[options.sort ?? "popularity"];
+  params.set("sortField", String(sort.field));
+  params.set("sortOrder", sort.order);
   if (kind === "mod" && options.loader) {
     const loaderType = LOADER_TYPES[options.loader];
     if (loaderType !== undefined) params.set("modLoaderType", String(loaderType));

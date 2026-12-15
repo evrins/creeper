@@ -10,6 +10,7 @@ import {
   type ContentSource,
   type ModrinthHit,
   type ModrinthVersion,
+  type SearchSort,
 } from "../modrinth";
 import {
   projectPageUrlFor,
@@ -24,7 +25,7 @@ import { DiscoverHitSkeletonList, LoadingLabel } from "./discover/loading";
 import { DiscoverTargetBar } from "./discover/target-bar";
 import { VersionPickerOverlay, type VersionChoice } from "./discover/version-picker";
 
-type SearchRequest = { source: ContentSource; kind: ContentKind; query: string; nonce: number };
+type SearchRequest = { source: ContentSource; kind: ContentKind; query: string; sort: SearchSort; nonce: number };
 type SearchSource = { request: SearchRequest; loader: string | null };
 
 /** How close to the end of the list, in points, the next page starts loading. */
@@ -38,7 +39,7 @@ export function DiscoverPage(props: {
   /** Called with a new instance's folder once a modpack creates one. */
   onInstalled: (folder: string) => void;
 }) {
-  const request = signal<SearchRequest>({ source: "modrinth", kind: "modpack", query: "", nonce: 0 });
+  const request = signal<SearchRequest>({ source: "modrinth", kind: "modpack", query: "", sort: "popularity", nonce: 0 });
   const chosenInstance = signal(props.defaultIndex);
   const currentRoot = props.instances[props.defaultIndex]?.root;
   const chosenRoot = signal(currentRoot === undefined ? 0 : Math.max(0, props.roots.indexOf(currentRoot)));
@@ -87,6 +88,7 @@ export function DiscoverPage(props: {
     (source, info) =>
       searchContent(source.request.source, source.request.kind, source.request.query, {
         loader: source.loader,
+        sort: source.request.sort,
         signal: info.signal,
       }),
   );
@@ -109,7 +111,13 @@ export function DiscoverPage(props: {
   });
   const morePending = signal(false);
   const moreError = signal<string | null>(null);
-  const results = computed(() => [...hits(), ...extraHits()]);
+  const results = computed(() => {
+    const list = [...hits(), ...extraHits()];
+    if (request().sort === "name") {
+      list.sort((a, b) => a.title.localeCompare(b.title) || a.slug.localeCompare(b.slug));
+    }
+    return list;
+  });
   const allLoaded = computed(() => {
     const pages = extra();
     return pages !== null && pages.source === searchSource() && pages.done;
@@ -142,11 +150,18 @@ export function DiscoverPage(props: {
   function changeSource(next: ContentSource) {
     if (next === contentSource()) return;
     request.update((previous) => ({
+      ...previous,
       source: next,
-      kind: previous.kind,
       query: draft().trim(),
       nonce: previous.nonce + 1,
     }));
+    notice.set(null);
+    problem.set(null);
+  }
+
+  function changeSort(next: SearchSort) {
+    if (next === request().sort) return;
+    request.update((previous) => ({ ...previous, sort: next, nonce: previous.nonce + 1 }));
     notice.set(null);
     problem.set(null);
   }
@@ -177,6 +192,7 @@ export function DiscoverPage(props: {
       const next = await searchContent(source.request.source, source.request.kind, source.request.query, {
         offset,
         loader: source.loader,
+        sort: source.request.sort,
       });
       if (searchSource() !== source) return;
       const pages = extra();
@@ -298,6 +314,7 @@ export function DiscoverPage(props: {
         roots={props.roots}
         source={contentSource()}
         kind={kind()}
+        sort={request().sort}
         newModpack={newModpack()}
         chosenInstance={chosenInstance()}
         chosenRoot={chosenRoot()}
@@ -320,6 +337,7 @@ export function DiscoverPage(props: {
         onSubmitSearch={submitSearch}
         onChangeKind={changeKind}
         onChangeSource={changeSource}
+        onChangeSort={changeSort}
         onSelectWorld={(name) => chosenWorld.set(name)}
       />
 

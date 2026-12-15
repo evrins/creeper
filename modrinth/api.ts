@@ -12,11 +12,21 @@ import {
   type ModrinthSearch,
   type ModrinthVersion,
   type SearchOptions,
+  type SearchSort,
 } from "./types";
 
 const API = "https://api.modrinth.com/v2";
 const SEARCH_LIMIT = 20;
 const DOWNLOAD_CONCURRENCY = 6;
+
+/** Modrinth's search index for each sort; it has no title order, so name sorts locally. */
+const SEARCH_INDEX: Record<SearchSort, string> = {
+  popularity: "relevance",
+  downloads: "downloads",
+  name: "relevance",
+  updated: "updated",
+  created: "newest",
+};
 
 /** The loader a search and a version must match: `fabric`, `forge`, `quilt` or `neoforge`. */
 export function loaderOf(label: string): string | null {
@@ -169,9 +179,10 @@ export async function searchProjects(
   const loader = kind === "mod" ? options.loader ?? null : null;
   if (loader) groups.push([`categories:${loader}`]);
   const facets = JSON.stringify(groups);
+  const index = SEARCH_INDEX[options.sort ?? "popularity"];
   const url =
     `${API}/search?query=${encodeURIComponent(query)}` +
-    `&facets=${encodeURIComponent(facets)}&index=relevance&limit=${SEARCH_LIMIT}&offset=${options.offset ?? 0}`;
+    `&facets=${encodeURIComponent(facets)}&index=${index}&limit=${SEARCH_LIMIT}&offset=${options.offset ?? 0}`;
   const body = record(await json(url, options.signal));
   const hits = Array.isArray(body?.hits)
     ? body.hits.map(parseHit).filter((hit): hit is ModrinthHit => hit !== null)

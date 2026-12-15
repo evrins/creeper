@@ -1,7 +1,7 @@
 import { Text, token, View } from "nsh";
 import { Input } from "nsh/base";
 import type { Instance } from "../../minecraft";
-import { CONTENT_KINDS, type ContentKind, type ContentSource } from "../../modrinth";
+import { CONTENT_KINDS, SEARCH_SORTS, type ContentKind, type ContentSource, type SearchSort } from "../../modrinth";
 import { CONTENT_SOURCES, sourceName } from "../../sources";
 
 export function DiscoverTargetBar(props: {
@@ -9,6 +9,7 @@ export function DiscoverTargetBar(props: {
   roots: string[];
   source: ContentSource;
   kind: ContentKind;
+  sort: SearchSort;
   newModpack: boolean;
   chosenInstance: number;
   chosenRoot: number;
@@ -24,6 +25,7 @@ export function DiscoverTargetBar(props: {
   onSubmitSearch: () => void;
   onChangeKind: (kind: ContentKind) => void;
   onChangeSource: (source: ContentSource) => void;
+  onChangeSort: (sort: SearchSort) => void;
   onSelectWorld: (name: string) => void;
 }) {
   return (
@@ -233,6 +235,35 @@ export function DiscoverTargetBar(props: {
               }}
             >
               <Text style={{ fontSize: 12, fontWeight: 600, color: current ? token("foreground") : token("muted-foreground") }}>
+                {entry.label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>排序</Text>
+        {SEARCH_SORTS.map((entry) => {
+          const current = entry.sort === props.sort;
+          return (
+            <View
+              testID={`discover-sort:${entry.sort}`}
+              role="button"
+              accessibilityLabel={entry.label}
+              accessibilityState={{ selected: current }}
+              onPress={() => props.onChangeSort(entry.sort)}
+              hoverStyle={{ backgroundColor: token("muted") }}
+              style={{
+                paddingHorizontal: 11,
+                paddingVertical: 5,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: current ? token("primary") : token("border"),
+                backgroundColor: current ? token("secondary") : token("background"),
+              }}
+            >
+              <Text style={{ fontSize: 10, fontWeight: 600, color: current ? token("foreground") : token("muted-foreground") }}>
                 {entry.label}
               </Text>
             </View>
