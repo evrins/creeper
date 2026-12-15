@@ -1,0 +1,248 @@
+import { Text, token, View } from "nsh";
+import { Input } from "nsh/base";
+import type { Instance } from "../../minecraft";
+import { CONTENT_KINDS, type ContentKind } from "../../modrinth";
+
+export function DiscoverTargetBar(props: {
+  instances: Instance[];
+  roots: string[];
+  kind: ContentKind;
+  newModpack: boolean;
+  chosenInstance: number;
+  chosenRoot: number;
+  instanceDraft: string;
+  draft: string;
+  worldNames: string[];
+  world: string | null;
+  onSelectInstance: (index: number) => void;
+  onToggleNewInstance: () => void;
+  onSelectRoot: (index: number) => void;
+  onInstanceDraft: (value: string) => void;
+  onDraft: (value: string) => void;
+  onSubmitSearch: () => void;
+  onChangeKind: (kind: ContentKind) => void;
+  onSelectWorld: (name: string) => void;
+}) {
+  return (
+    <View style={{ gap: 14 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>
+          {props.newModpack ? "新建实例" : "安装到"}
+        </Text>
+        {props.instances.length === 0 ? (
+          <Text style={{ fontSize: 11, color: token("muted-foreground") }}>
+            {props.roots.length === 0
+              ? "没有可用的游戏实例，请先在设置中添加游戏目录。"
+              : "没有可用的游戏实例，可以直接新建一个。"}
+          </Text>
+        ) : (
+          props.instances.map((entry, index) => {
+            const current = !props.newModpack && index === props.chosenInstance;
+            return (
+              <View
+                testID={`discover-instance:${entry.folder}`}
+                role="button"
+                accessibilityLabel={`安装到 ${entry.name}`}
+                accessibilityState={{ selected: current }}
+                onPress={() => props.onSelectInstance(index)}
+                hoverStyle={{ backgroundColor: token("muted") }}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: current ? token("primary") : token("border"),
+                  backgroundColor: current ? token("secondary") : token("background"),
+                }}
+              >
+                <Text style={{ fontSize: 10, fontWeight: 600, color: current ? token("foreground") : token("muted-foreground") }}>
+                  {`${entry.name} · ${entry.gameVersion}`}
+                </Text>
+              </View>
+            );
+          })
+        )}
+        {props.kind === "modpack" && props.roots.length > 0 ? (
+          <View
+            testID="discover-new-instance"
+            role="button"
+            accessibilityLabel="新建游戏实例"
+            accessibilityState={{ selected: props.newModpack }}
+            onPress={props.onToggleNewInstance}
+            hoverStyle={{ backgroundColor: token("muted") }}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: 999,
+              borderWidth: 1,
+              borderColor: props.newModpack ? token("primary") : token("border"),
+              backgroundColor: props.newModpack ? token("secondary") : token("background"),
+            }}
+          >
+            <Text style={{ fontSize: 10, fontWeight: 600, color: props.newModpack ? token("foreground") : token("primary") }}>
+              + 新建实例
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      {props.newModpack ? (
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+            <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>游戏目录</Text>
+            {props.roots.map((entry, index) => {
+              const current = index === props.chosenRoot;
+              return (
+                <View
+                  testID={`discover-root:${entry}`}
+                  role="button"
+                  accessibilityLabel={`新建实例到 ${entry}`}
+                  accessibilityState={{ selected: current }}
+                  onPress={() => props.onSelectRoot(index)}
+                  hoverStyle={{ backgroundColor: token("muted") }}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: current ? token("primary") : token("border"),
+                    backgroundColor: current ? token("secondary") : token("background"),
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontFamily: "Menlo", color: current ? token("foreground") : token("muted-foreground") }}>
+                    {entry}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+          <Input
+            testID="discover-instance-name"
+            accessibilityLabel="新实例名称"
+            value={props.instanceDraft}
+            placeholder="实例名称（默认使用整合包名称）"
+            maxLength={64}
+            autoCapitalize="none"
+            autoCorrect={false}
+            onChange={(event) => props.onInstanceDraft(event.value)}
+            style={{
+              width: 320,
+              height: 36,
+              paddingHorizontal: 13,
+              fontSize: 12,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: token("input"),
+              backgroundColor: token("background"),
+              color: token("foreground"),
+            }}
+          />
+        </View>
+      ) : null}
+
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Input
+          testID="discover-search"
+          accessibilityLabel="搜索 Modrinth"
+          value={props.draft}
+          placeholder="搜索整合包、模组、世界、资源包、光影、数据包"
+          autoCapitalize="none"
+          autoCorrect={false}
+          onChange={(event) => props.onDraft(event.value)}
+          onSubmit={props.onSubmitSearch}
+          style={{
+            flex: 1,
+            height: 40,
+            paddingHorizontal: 13,
+            fontSize: 13,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: token("input"),
+            backgroundColor: token("background"),
+            color: token("foreground"),
+          }}
+        />
+        <View
+          testID="discover-submit"
+          role="button"
+          accessibilityLabel="搜索"
+          onPress={props.onSubmitSearch}
+          hoverStyle={{ backgroundColor: token("ring") }}
+          style={{
+            height: 40,
+            paddingHorizontal: 20,
+            borderRadius: 10,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: token("primary"),
+          }}
+        >
+          <Text style={{ fontSize: 12, fontWeight: 700, color: token("primary-foreground") }}>搜索</Text>
+        </View>
+      </View>
+
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {CONTENT_KINDS.map((entry) => {
+          const current = entry.kind === props.kind;
+          return (
+            <View
+              testID={`discover-kind:${entry.kind}`}
+              role="button"
+              accessibilityLabel={entry.label}
+              accessibilityState={{ selected: current }}
+              onPress={() => props.onChangeKind(entry.kind)}
+              hoverStyle={{ backgroundColor: token("muted") }}
+              style={{
+                paddingHorizontal: 13,
+                paddingVertical: 7,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: current ? token("primary") : token("border"),
+                backgroundColor: current ? token("secondary") : token("background"),
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: 600, color: current ? token("foreground") : token("muted-foreground") }}>
+                {entry.label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+
+      {props.kind === "datapack" || props.kind === "world" ? (
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>安装到世界</Text>
+          {props.worldNames.length === 0 ? (
+            <Text style={{ fontSize: 11, color: token("muted-foreground") }}>此实例还没有世界，先在游戏中创建一个。</Text>
+          ) : (
+            props.worldNames.map((name) => {
+              const current = name === props.world;
+              return (
+                <View
+                  testID={`discover-world:${name}`}
+                  role="button"
+                  accessibilityLabel={`世界 ${name}`}
+                  accessibilityState={{ selected: current }}
+                  onPress={() => props.onSelectWorld(name)}
+                  hoverStyle={{ backgroundColor: token("muted") }}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: current ? token("primary") : token("border"),
+                    backgroundColor: current ? token("secondary") : token("background"),
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: 600, color: current ? token("foreground") : token("muted-foreground") }}>
+                    {name}
+                  </Text>
+                </View>
+              );
+            })
+          )}
+        </View>
+      ) : null}
+    </View>
+  );
+}

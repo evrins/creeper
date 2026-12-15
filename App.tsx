@@ -1,16 +1,26 @@
-import { computed, effect, mount, resource, signal, Storage, Text, token, View, type ScrollRef, type Signal } from "nsh";
+import { computed, effect, mount, resource, signal, Text, token, View, type ScrollRef } from "nsh";
 import { AlertDialog, type AlertDialogResult } from "nsh/base";
-import process, { type ChildProcess } from "process";
+import type { ChildProcess } from "process";
 import {
   accountKey,
   NAME_LIMIT,
-  parseAccounts,
-  savedAccountKey,
   type Account,
   type MicrosoftAccount,
   type OfflineAccount,
 } from "./accounts";
-import { completeDeviceCode, refreshMicrosoft, startDeviceCode, type MicrosoftSession } from "./auth";
+import { startGameProcess } from "./app/launch";
+import {
+  clearMemory,
+  clearSelectedAccount,
+  loadBootData,
+  persistAccounts,
+  persistGameDirs,
+  persistMemory,
+  persistSelectedAccount,
+  persistWindow,
+  type BootData,
+} from "./app/storage";
+import { completeDeviceCode, startDeviceCode, type MicrosoftSession } from "./auth";
 import {
   addPlayTime,
   clampHeapMb,
@@ -18,20 +28,12 @@ import {
   DEFAULT_GAME_ROOT,
   DEFAULT_WINDOW,
   defaultHeapMb,
-  discoverInstances,
-  formatMemoryMb,
   heapMaxMb,
   isGameRoot,
   normalizeGameDir,
-  parseWindowPx,
-  planLaunch,
-  playerUuid,
   removeInstance,
   renameInstance,
-  systemMemoryMb,
-  validateInstance,
   type Instance,
-  type LaunchAccount,
   type LaunchWindow,
 } from "./minecraft";
 import { DiscoverPage } from "./pages/discover";
@@ -41,48 +43,6 @@ import { ModsPage } from "./pages/mods";
 import { SettingsPage, type MicrosoftLogin } from "./pages/settings";
 import { Sidebar } from "./sidebar";
 import { CreeperFace, message, type Status } from "./ui";
-
-const USERNAME_KEY = "creeper.username";
-const MEMORY_KEY = "creeper.memoryMb";
-const WINDOW_WIDTH_KEY = "creeper.windowWidth";
-const WINDOW_HEIGHT_KEY = "creeper.windowHeight";
-const FULLSCREEN_KEY = "creeper.fullscreen";
-const GAME_DIRS_KEY = "creeper.gameDirs";
-const ACCOUNTS_KEY = "creeper.accounts";
-const ACCOUNT_KEY = "creeper.account";
-
-/** A saved heap in MB, or `null` when it was never chosen. */
-function storedHeap(value: string | null): number | null {
-  if (value === null) return null;
-  const mb = Number.parseInt(value, 10);
-  return Number.isSafeInteger(mb) && mb > 0 ? mb : null;
-}
-
-/** The saved game roots; SJMCL's own root until the user chooses others. */
-function storedGameDirs(value: string | null): string[] {
-  if (value === null) return [DEFAULT_GAME_ROOT];
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (!Array.isArray(parsed)) return [DEFAULT_GAME_ROOT];
-    const dirs = parsed
-      .filter((entry): entry is string => typeof entry === "string")
-      .map(normalizeGameDir)
-      .filter((entry) => entry !== "");
-    return [...new Set(dirs)];
-  } catch {
-    return [DEFAULT_GAME_ROOT];
-  }
-}
-
-interface BootData {
-  instances: Instance[];
-  gameDirs: string[];
-  accounts: Account[];
-  accountKey: string | null;
-  memoryMb: number | null;
-  window: LaunchWindow | null;
-  totalMb: number | null;
-}
 
 function App() {
   const selected = signal(0);
@@ -101,43 +61,7 @@ function App() {
   const pendingSelectFolder = signal<string | null>(null);
   const chosenMemory = signal<number | null>(null);
   const chosenWindow = signal<LaunchWindow | null>(null);
-  const boot = resource(async (): Promise<BootData> => {
-    const [storedName, storedAccountsValue, storedAccount, memory, storedDirs, totalMb, storedWidth, storedHeight, storedFullscreen] =
-      await Promise.all([
-        Storage.getItem(USERNAME_KEY).catch(() => null),
-        Storage.getItem(ACCOUNTS_KEY).catch(() => null),
-        Storage.getItem(ACCOUNT_KEY).catch(() => null),
-        Storage.getItem(MEMORY_KEY).catch(() => null),
-        Storage.getItem(GAME_DIRS_KEY).catch(() => null),
-        systemMemoryMb().catch(() => null),
-        Storage.getItem(WINDOW_WIDTH_KEY).catch(() => null),
-        Storage.getItem(WINDOW_HEIGHT_KEY).catch(() => null),
-        Storage.getItem(FULLSCREEN_KEY).catch(() => null),
-      ]);
-    const gameDirs = storedGameDirs(storedDirs);
-    const instances = await discoverInstances(gameDirs);
-    // Until accounts are saved: the old player name, else the first profile.
-    const saved = parseAccounts(storedAccountsValue);
-    const seeded = storedName?.trim().slice(0, NAME_LIMIT) || instances[0]?.players[0]?.name || "";
-    const accountList: Account[] = saved ?? (seeded === "" ? [] : [{ kind: "offline", name: seeded }]);
-    const storedWindow =
-      storedWidth === null && storedHeight === null && storedFullscreen === null
-        ? null
-        : {
-            width: parseWindowPx(storedWidth, DEFAULT_WINDOW.width),
-            height: parseWindowPx(storedHeight, DEFAULT_WINDOW.height),
-            fullscreen: storedFullscreen === "true",
-          };
-    return {
-      instances,
-      gameDirs,
-      accounts: accountList,
-      accountKey: savedAccountKey(accountList, storedAccount),
-      memoryMb: storedHeap(memory),
-      window: storedWindow,
-      totalMb,
-    };
-  });
+  const boot = resource(loadBootData);
 
   // A refetch, after installing something, hides `boot()` while it loads; the
   // page keeps the last data so the instance and its page stay mounted.
@@ -222,19 +146,17 @@ function App() {
   }
 
   function commitMemory() {
-    Storage.setItem(MEMORY_KEY, String(memory())).catch(() => undefined);
+    persistMemory(memory());
   }
 
   function resetMemory() {
     chosenMemory.set(null);
-    Storage.removeItem(MEMORY_KEY).catch(() => undefined);
+    clearMemory();
   }
 
   function setWindow(next: LaunchWindow) {
     chosenWindow.set(next);
-    Storage.setItem(WINDOW_WIDTH_KEY, String(next.width)).catch(() => undefined);
-    Storage.setItem(WINDOW_HEIGHT_KEY, String(next.height)).catch(() => undefined);
-    Storage.setItem(FULLSCREEN_KEY, String(next.fullscreen)).catch(() => undefined);
+    persistWindow(next);
   }
 
   async function addGameDir(path: string): Promise<string | null> {
@@ -245,7 +167,7 @@ function App() {
     if (data.gameDirs.includes(dir)) return "该目录已在列表中";
     if (!(await isGameRoot(dir))) return "该目录下没有 versions 文件夹";
     const dirs = [...new Set([...data.gameDirs, dir])];
-    Storage.setItem(GAME_DIRS_KEY, JSON.stringify(dirs)).catch(() => undefined);
+    persistGameDirs(dirs);
     boot.refetch();
     return null;
   }
@@ -254,18 +176,18 @@ function App() {
     const data = bootData();
     if (!data) return;
     const dirs = data.gameDirs.filter((entry) => entry !== dir);
-    Storage.setItem(GAME_DIRS_KEY, JSON.stringify(dirs)).catch(() => undefined);
+    persistGameDirs(dirs);
     boot.refetch();
   }
 
   function saveAccounts(next: Account[]) {
     accounts.set(next);
-    Storage.setItem(ACCOUNTS_KEY, JSON.stringify(next)).catch(() => undefined);
+    persistAccounts(next);
   }
 
   function selectAccount(key: string) {
     chosenAccountKey.set(key);
-    Storage.setItem(ACCOUNT_KEY, key).catch(() => undefined);
+    persistSelectedAccount(key);
   }
 
   function addAccount(name: string): string | null {
@@ -284,7 +206,7 @@ function App() {
     saveAccounts(accounts().filter((entry) => accountKey(entry) !== key));
     if (chosenAccountKey() === key) {
       chosenAccountKey.set(null);
-      Storage.removeItem(ACCOUNT_KEY).catch(() => undefined);
+      clearSelectedAccount();
     }
   }
 
@@ -390,67 +312,40 @@ function App() {
     if (!current) return;
     logs.set([]);
     status.set("starting");
-    push(`准备启动 ${game.name}`);
-    push(
-      `Java ${game.javaMajor} · 内存 ${formatMemoryMb(memory())} · 窗口 ${window().width}×${window().height}${window().fullscreen ? " 全屏" : ""} · 实例 ${game.folder}`,
-    );
     try {
-      const missing = await validateInstance(game);
-      if (missing.length > 0) {
-        throw new Error(`缺少 ${missing.length} 个文件：${missing.slice(0, 3).join("、")}${missing.length > 3 ? " 等" : ""}`);
-      }
-      let launchAccount: LaunchAccount;
-      if (current.kind === "offline") {
-        const uuid = await playerUuid(game, current.name);
-        push(`玩家 ${current.name}（离线）· UUID ${uuid}`);
-        launchAccount = { name: current.name, uuid, accessToken: "0", userType: "legacy" };
-      } else {
-        let session = current;
-        if (session.expiresAt <= Date.now() + 60_000) {
-          push(`正在刷新微软账号 ${session.name} 的登录…`);
-          const refreshed = await refreshMicrosoft(session.refreshToken);
-          saveMicrosoft(refreshed);
-          session = { ...session, ...refreshed };
-        }
-        push(`玩家 ${session.name}（微软）· UUID ${session.uuid}`);
-        launchAccount = {
-          name: session.name,
-          uuid: session.uuid,
-          accessToken: session.accessToken,
-          userType: "msa",
-          xuid: session.xuid,
-        };
-      }
-      const args = planLaunch(game, { account: launchAccount, memoryMb: memory(), window: window() });
-      push(`已找到 ${game.jars.length} 个库文件和客户端 jar`);
-      push("启动 Java 进程…");
-      const startedAt = Date.now();
-      const running = process.spawn("java", args, { lines: true, cwd: game.path });
-      child = running;
-      status.set("running");
-      running.on("stdout", (line) => push(String(line)));
-      running.on("stderr", (line) => push(String(line)));
-      running.on("exit", (result) => {
-        child = null;
-        status.set("exited");
-        push(result.code == null ? "游戏进程已退出" : `游戏进程已退出（代码 ${result.code}）`);
-        void (async () => {
-          try {
-            const playTimeMs = await addPlayTime(game, Date.now() - startedAt);
-            const data = bootData();
-            if (!data) return;
-            const shown = data.instances[selected()]?.path;
-            const sorted = data.instances
-              .map((entry) => (entry.path === game.path ? { ...entry, playTimeMs } : entry))
-              .sort(compareInstances);
-            boot.mutate({ ...data, instances: sorted });
-            // The list reorders by play time; keep the instance the user sees.
-            const index = sorted.findIndex((entry) => entry.path === shown);
-            if (index >= 0) selected.set(index);
-          } catch (problem) {
-            push(`保存游玩时长失败：${message(problem)}`);
-          }
-        })();
+      await startGameProcess({
+        game,
+        account: current,
+        memoryMb: memory(),
+        window: window(),
+        onLog: push,
+        onSaveMicrosoft: (refreshed) => saveMicrosoft(refreshed),
+        onStarted: (running) => {
+          child = running;
+          status.set("running");
+        },
+        onExit: (code, startedAt) => {
+          child = null;
+          status.set("exited");
+          push(code == null ? "游戏进程已退出" : `游戏进程已退出（代码 ${code}）`);
+          void (async () => {
+            try {
+              const playTimeMs = await addPlayTime(game, Date.now() - startedAt);
+              const data = bootData();
+              if (!data) return;
+              const shown = data.instances[selected()]?.path;
+              const sorted = data.instances
+                .map((entry) => (entry.path === game.path ? { ...entry, playTimeMs } : entry))
+                .sort(compareInstances);
+              boot.mutate({ ...data, instances: sorted });
+              // The list reorders by play time; keep the instance the user sees.
+              const index = sorted.findIndex((entry) => entry.path === shown);
+              if (index >= 0) selected.set(index);
+            } catch (problem) {
+              push(`保存游玩时长失败：${message(problem)}`);
+            }
+          })();
+        },
       });
     } catch (problem) {
       status.set("failed");
