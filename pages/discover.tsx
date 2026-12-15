@@ -12,6 +12,7 @@ import {
 import { Badge, CreeperFace, message } from "../ui";
 import { fetchInstallChoice, installChosenVersion, updateInstalledModpack } from "./discover/actions";
 import { DiscoverHitCard } from "./discover/hit-card";
+import { DiscoverHitSkeletonList, LoadingLabel } from "./discover/loading";
 import { DiscoverTargetBar } from "./discover/target-bar";
 import { VersionPickerOverlay, type VersionChoice } from "./discover/version-picker";
 
@@ -301,7 +302,10 @@ export function DiscoverPage(props: {
         }}
       >
         {loading() ? (
-          <Text style={{ paddingVertical: 12, fontSize: 12, color: token("muted-foreground") }}>正在搜索 Modrinth…</Text>
+          <View testID="discover-loading" style={{ gap: 2 }}>
+            <LoadingLabel>正在搜索 Modrinth…</LoadingLabel>
+            <DiscoverHitSkeletonList />
+          </View>
         ) : search.error() ? (
           <Text testID="discover-search-error" style={{ paddingVertical: 12, fontSize: 12, color: token("destructive") }}>
             {message(search.error())}
@@ -339,9 +343,9 @@ export function DiscoverPage(props: {
           ))
         )}
         {morePending() ? (
-          <Text testID="discover-loading-more" style={{ paddingVertical: 12, fontSize: 12, color: token("muted-foreground") }}>
+          <LoadingLabel testID="discover-loading-more" align="center">
             正在加载更多…
-          </Text>
+          </LoadingLabel>
         ) : moreError() ? (
           <View
             testID="discover-retry"
