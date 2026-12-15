@@ -1,6 +1,14 @@
-import { computed, effect, resource, Scroll, signal, Text, token, View } from "nsh";
+import { computed, effect, openUrl, resource, Scroll, signal, Text, token, View } from "nsh";
 import type { Instance } from "../minecraft";
-import { CONTENT_KINDS, listWorlds, searchProjects, type ContentKind, type ModrinthHit, type ModrinthVersion } from "../modrinth";
+import {
+  CONTENT_KINDS,
+  listWorlds,
+  projectPageUrl,
+  searchProjects,
+  type ContentKind,
+  type ModrinthHit,
+  type ModrinthVersion,
+} from "../modrinth";
 import { Badge, CreeperFace, message } from "../ui";
 import { fetchInstallChoice, installChosenVersion, updateInstalledModpack } from "./discover/actions";
 import { DiscoverHitCard } from "./discover/hit-card";
@@ -174,6 +182,18 @@ export function DiscoverPage(props: {
     });
   }
 
+  async function openPage(hit: ModrinthHit) {
+    const url = projectPageUrl(kind(), hit.slug);
+    problem.set(null);
+    notice.set(null);
+    try {
+      const result = await openUrl(url);
+      if (!result.opened) problem.set(`没有可以打开 ${url} 的应用`);
+    } catch (failure) {
+      problem.set(message(failure));
+    }
+  }
+
   async function update(hit: ModrinthHit) {
     const instance = game();
     if (!instance || pending() !== null) return;
@@ -314,6 +334,7 @@ export function DiscoverPage(props: {
               anyPending={pending() !== null}
               onInstall={() => void install(hit)}
               onUpdate={() => void update(hit)}
+              onOpenPage={() => void openPage(hit)}
             />
           ))
         )}

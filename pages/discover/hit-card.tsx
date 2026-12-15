@@ -14,6 +14,7 @@ export function DiscoverHitCard(props: {
   anyPending: boolean;
   onInstall: () => void;
   onUpdate: () => void;
+  onOpenPage: () => void;
 }) {
   const installed = () => props.installedPack !== null && props.installedPack.projectId === props.hit.id;
   const canUpdate = () => installed() && props.kind === "modpack" && !props.newModpack;
@@ -95,6 +96,16 @@ export function DiscoverHitCard(props: {
         <Text style={{ fontSize: 11, lineHeight: 15, color: token("foreground"), numberOfLines: 2 }}>{props.hit.description}</Text>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View
+          testID={`discover-page:${props.hit.slug}`}
+          role="link"
+          accessibilityLabel={`打开 ${props.hit.title} 的页面`}
+          onPress={props.onOpenPage}
+          hoverStyle={{ backgroundColor: token("muted") }}
+          style={{ height: 34, paddingHorizontal: 10, borderRadius: 9, alignItems: "center", justifyContent: "center" }}
+        >
+          <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>页面</Text>
+        </View>
         {canUpdate() ? (
           <View
             testID={`discover-update:${props.hit.slug}`}

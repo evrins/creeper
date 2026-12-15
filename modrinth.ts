@@ -1,6 +1,6 @@
 // Barrel entry point for Modrinth discovery, dependency planning, modpack management, and content installation.
 export * from "./modrinth/types";
-export { loaderOf, searchProjects, projectVersions, versionByFileHash, formatDownloads } from "./modrinth/api";
+export { loaderOf, searchProjects, projectVersions, versionByFileHash, formatDownloads, projectPageUrl } from "./modrinth/api";
 export {
   installableVersions,
   pickProjectVersion,

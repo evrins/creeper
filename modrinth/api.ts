@@ -148,6 +148,12 @@ export async function projectTitles(ids: string[], signal?: AbortSignal): Promis
   return titles;
 }
 
+/** The project's page on Modrinth: an `https` URL the app can open. */
+export function projectPageUrl(kind: ContentKind, slug: string): string {
+  const projectType = CONTENT_KINDS.find((entry) => entry.kind === kind)?.projectType ?? kind;
+  return `https://modrinth.com/${projectType}/${encodeURIComponent(slug)}`;
+}
+
 /** Projects of one kind, most relevant first; an empty query lists popular ones. */
 export async function searchProjects(
   kind: ContentKind,

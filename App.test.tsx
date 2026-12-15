@@ -965,6 +965,9 @@ test("searches Modrinth and installs a mod, resource pack and shader", async () 
     await screen.waitFor("text:Sodium");
     await screen.waitUntil(() => screen.accessibility("id:discover-kind:mod")?.selected === true);
 
+    await screen.press("id:discover-page:sodium");
+    expect(screen.openedUrls()).toContain("https://modrinth.com/mod/sodium");
+
     await screen.press("id:discover-install:sodium");
     await chooseVersion(screen, "version-sodium.jar");
     await screen.waitFor("id:discover-notice");
