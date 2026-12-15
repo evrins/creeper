@@ -17,6 +17,7 @@ import {
   persistGameDirs,
   persistMemory,
   persistSelectedAccount,
+  persistSkin,
   persistWindow,
   type BootData,
 } from "./app/storage";
@@ -42,6 +43,7 @@ import { MainContent } from "./pages/launch";
 import { ModsPage } from "./pages/mods";
 import { SettingsPage, type MicrosoftLogin } from "./pages/settings";
 import { Sidebar } from "./sidebar";
+import { activeSkin, applySkin, buttonShadow, corner, screenTexture, type Skin } from "./skin";
 import { CreeperFace, message, type Status } from "./ui";
 
 function App() {
@@ -138,6 +140,7 @@ function App() {
       chosenAccountKey.set(data.accountKey);
       if (data.memoryMb !== null) chosenMemory.set(data.memoryMb);
       if (data.window !== null) chosenWindow.set(data.window);
+      applySkin(data.skin);
     }
   });
 
@@ -157,6 +160,11 @@ function App() {
   function setWindow(next: LaunchWindow) {
     chosenWindow.set(next);
     persistWindow(next);
+  }
+
+  function setSkin(next: Skin) {
+    applySkin(next);
+    persistSkin(next);
   }
 
   async function addGameDir(path: string): Promise<string | null> {
@@ -354,7 +362,7 @@ function App() {
   }
 
   return (
-    <View style={{ flex: 1, flexDirection: "row", backgroundColor: token("background") }}>
+    <View style={{ flex: 1, flexDirection: "row", backgroundColor: token("background"), backgroundImage: screenTexture() }}>
       <Sidebar
         installOpen={installOpen()}
         onInstall={() => {
@@ -413,6 +421,8 @@ function App() {
             onMemoryReset={resetMemory}
             window={window()}
             onWindow={setWindow}
+            skin={activeSkin()}
+            onSkin={setSkin}
             onBack={() => settingsOpen.set(false)}
           />
         ) : discoverOpen() ? (
@@ -484,10 +494,11 @@ function App() {
               style={{
                 height: 38,
                 paddingHorizontal: 18,
-                borderRadius: 9,
+                borderRadius: corner(9),
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor: token("primary"),
+                boxShadow: buttonShadow(),
               }}
             >
               <Text style={{ fontSize: 12, fontWeight: 700, color: token("primary-foreground") }}>安装游戏实例</Text>

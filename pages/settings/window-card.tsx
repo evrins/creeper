@@ -1,6 +1,7 @@
 import { signal, Text, token, View } from "nsh";
 import { Input } from "nsh/base";
 import { parseWindowPx, type LaunchWindow } from "../../minecraft";
+import { buttonShadow, corner, monoFont, panelShadow } from "../../skin";
 
 export function WindowCard(props: {
   window: LaunchWindow;
@@ -21,10 +22,11 @@ export function WindowCard(props: {
     <View
       style={{
         maxWidth: 620,
-        borderRadius: 16,
+        borderRadius: corner(16),
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
+        boxShadow: panelShadow(),
         padding: 22,
         gap: 16,
       }}
@@ -52,8 +54,8 @@ export function WindowCard(props: {
             height: 34,
             paddingHorizontal: 10,
             fontSize: 12,
-            fontFamily: "Menlo",
-            borderRadius: 8,
+            fontFamily: monoFont(),
+            borderRadius: corner(8),
             borderWidth: 1,
             borderColor: token("input"),
             backgroundColor: token("background"),
@@ -76,8 +78,8 @@ export function WindowCard(props: {
             height: 34,
             paddingHorizontal: 10,
             fontSize: 12,
-            fontFamily: "Menlo",
-            borderRadius: 8,
+            fontFamily: monoFont(),
+            borderRadius: corner(8),
             borderWidth: 1,
             borderColor: token("input"),
             backgroundColor: token("background"),
@@ -93,10 +95,11 @@ export function WindowCard(props: {
           style={{
             height: 34,
             paddingHorizontal: 14,
-            borderRadius: 8,
+            borderRadius: corner(8),
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: token("primary"),
+            boxShadow: buttonShadow(),
           }}
         >
           <Text style={{ fontSize: 12, fontWeight: 700, color: token("primary-foreground") }}>保存</Text>
@@ -115,12 +118,13 @@ export function WindowCard(props: {
           style={{
             height: 30,
             paddingHorizontal: 14,
-            borderRadius: 8,
+            borderRadius: corner(8),
             alignItems: "center",
             justifyContent: "center",
             borderWidth: 1,
             borderColor: token("border"),
             backgroundColor: props.window.fullscreen ? token("primary") : token("background"),
+            boxShadow: props.window.fullscreen ? buttonShadow() : undefined,
           }}
         >
           <Text

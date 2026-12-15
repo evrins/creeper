@@ -1,10 +1,12 @@
 import { Scroll, Text, token, View } from "nsh";
 import type { Account } from "../accounts";
 import type { LaunchWindow } from "../minecraft";
+import { corner, type Skin } from "../skin";
 import { AccountsCard } from "./settings/accounts-card";
 import { DirectoriesCard } from "./settings/directories-card";
 import { MemoryCard } from "./settings/memory-card";
 import type { MicrosoftLogin } from "./settings/microsoft-login";
+import { SkinCard } from "./settings/skin-card";
 import { WindowCard } from "./settings/window-card";
 
 export type { MicrosoftLogin };
@@ -30,6 +32,8 @@ export function SettingsPage(props: {
   onMemoryReset: () => void;
   window: LaunchWindow;
   onWindow: (window: LaunchWindow) => void;
+  skin: Skin;
+  onSkin: (skin: Skin) => void;
   onBack: () => void;
 }) {
   return (
@@ -44,7 +48,7 @@ export function SettingsPage(props: {
           style={{
             width: 38,
             height: 38,
-            borderRadius: 10,
+            borderRadius: corner(10),
             alignItems: "center",
             justifyContent: "center",
             borderWidth: 1,
@@ -61,6 +65,7 @@ export function SettingsPage(props: {
       </View>
 
       <Scroll testID="settings-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 14 }}>
+        <SkinCard skin={props.skin} onSkin={props.onSkin} />
         <AccountsCard
           accounts={props.accounts}
           accountKey={props.accountKey}

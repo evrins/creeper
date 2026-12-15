@@ -1,5 +1,6 @@
 import { Clipboard, openUrl, Text, token, View } from "nsh";
 import type { DeviceCode } from "../../auth";
+import { corner, monoFont } from "../../skin";
 
 export type MicrosoftLogin =
   | { state: "starting" }
@@ -10,7 +11,7 @@ export function MicrosoftLoginBox(props: { login: MicrosoftLogin; onLogin: () =>
   const panel = {
     gap: 10,
     padding: 14,
-    borderRadius: 10,
+    borderRadius: corner(10),
     borderWidth: 1,
     borderColor: token("border"),
     backgroundColor: token("background"),
@@ -19,7 +20,7 @@ export function MicrosoftLoginBox(props: { login: MicrosoftLogin; onLogin: () =>
   const action = {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: corner(6),
     borderWidth: 1,
     borderColor: token("border"),
   } as const;
@@ -55,9 +56,9 @@ export function MicrosoftLoginBox(props: { login: MicrosoftLogin; onLogin: () =>
   return (
     <View testID="microsoft-login" style={panel}>
       <Text style={hint}>在浏览器打开下面的页面，并输入代码：</Text>
-      <Text style={{ fontFamily: "Menlo", fontSize: 11, color: token("foreground") }}>{code.verificationUri}</Text>
+      <Text style={{ fontFamily: monoFont(), fontSize: 11, color: token("foreground") }}>{code.verificationUri}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-        <Text testID="microsoft-code" style={{ fontFamily: "Menlo", fontSize: 21, fontWeight: 700, letterSpacing: 2, color: token("foreground") }}>
+        <Text testID="microsoft-code" style={{ fontFamily: monoFont(), fontSize: 21, fontWeight: 700, letterSpacing: 2, color: token("foreground") }}>
           {code.userCode}
         </Text>
         <View

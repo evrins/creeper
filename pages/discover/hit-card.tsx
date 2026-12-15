@@ -2,6 +2,7 @@ import { Image, Text, token, View } from "nsh";
 import type { Instance } from "../../minecraft";
 import type { ModpackRecord } from "../../modpack-record";
 import { formatDownloads, type ContentKind, type ModrinthHit } from "../../modrinth";
+import { buttonShadow, corner, panelShadow } from "../../skin";
 import { CreeperFace, formatDay } from "../../ui";
 
 export function DiscoverHitCard(props: {
@@ -31,24 +32,25 @@ export function DiscoverHitCard(props: {
         alignItems: "center",
         gap: 12,
         padding: 12,
-        borderRadius: 14,
+        borderRadius: corner(14),
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
+        boxShadow: panelShadow(),
         opacity: props.anyPending && !props.busy ? 0.55 : 1,
       }}
     >
       {props.hit.iconUrl ? (
         <Image
           src={props.hit.iconUrl}
-          style={{ width: 44, height: 44, borderRadius: 11, backgroundColor: token("secondary") }}
+          style={{ width: 44, height: 44, borderRadius: corner(11), backgroundColor: token("secondary") }}
         />
       ) : (
         <View
           style={{
             width: 44,
             height: 44,
-            borderRadius: 11,
+            borderRadius: corner(11),
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: token("secondary"),
@@ -91,7 +93,7 @@ export function DiscoverHitCard(props: {
                 style={{
                   paddingHorizontal: 7,
                   paddingVertical: 1,
-                  borderRadius: 999,
+                  borderRadius: corner(999),
                   backgroundColor: token("secondary"),
                 }}
               >
@@ -109,7 +111,7 @@ export function DiscoverHitCard(props: {
           accessibilityLabel={`打开 ${props.hit.title} 的页面`}
           onPress={props.onOpenPage}
           hoverStyle={{ backgroundColor: token("muted") }}
-          style={{ height: 34, paddingHorizontal: 10, borderRadius: 9, alignItems: "center", justifyContent: "center" }}
+          style={{ height: 34, paddingHorizontal: 10, borderRadius: corner(9), alignItems: "center", justifyContent: "center" }}
         >
           <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>页面</Text>
         </View>
@@ -124,7 +126,7 @@ export function DiscoverHitCard(props: {
             style={{
               height: 34,
               paddingHorizontal: 12,
-              borderRadius: 9,
+              borderRadius: corner(9),
               alignItems: "center",
               justifyContent: "center",
               borderWidth: 1,
@@ -147,10 +149,11 @@ export function DiscoverHitCard(props: {
           style={{
             height: 34,
             paddingHorizontal: 14,
-            borderRadius: 9,
+            borderRadius: corner(9),
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: token("primary"),
+            boxShadow: buttonShadow(),
           }}
         >
           <Text style={{ fontSize: 11, fontWeight: 700, color: token("primary-foreground") }}>

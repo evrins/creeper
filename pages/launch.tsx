@@ -2,6 +2,7 @@ import { computed, signal, Text, token, View, type ScrollRef } from "nsh";
 import { Input } from "nsh/base";
 import { accountKey, type Account } from "../accounts";
 import { formatMemoryMb, formatPlayTime, type Instance, type LaunchWindow } from "../minecraft";
+import { buttonShadow, corner, monoFont, panelShadow } from "../skin";
 import { Badge, CreeperFace, Dot, InfoRow, LogConsole, StatusPill, type Status } from "../ui";
 
 export function MainContent(props: {
@@ -73,7 +74,7 @@ export function MainContent(props: {
             <Badge>{`游玩 ${formatPlayTime(game().playTimeMs)}`}</Badge>
             <Text style={{ fontSize: 11, color: token("muted-foreground") }}>{`Java ${game().javaMajor}`}</Text>
           </View>
-          <Text style={{ fontSize: 11, fontFamily: "Menlo", color: token("muted-foreground") }}>{game().path}</Text>
+          <Text style={{ fontSize: 11, fontFamily: monoFont(), color: token("muted-foreground") }}>{game().path}</Text>
         </View>
       </View>
 
@@ -82,10 +83,11 @@ export function MainContent(props: {
           style={{
             flex: 2.1,
             minWidth: 380,
-            borderRadius: 16,
+            borderRadius: corner(16),
             borderWidth: 1,
             borderColor: token("border"),
             backgroundColor: token("card"),
+            boxShadow: panelShadow(),
             padding: 20,
             gap: 14,
           }}
@@ -132,7 +134,7 @@ export function MainContent(props: {
                         gap: 6,
                         paddingHorizontal: 12,
                         paddingVertical: 8,
-                        borderRadius: 999,
+                        borderRadius: corner(999),
                         borderWidth: 1,
                         borderColor: current ? token("primary") : token("input"),
                         backgroundColor: current ? token("secondary") : token("background"),
@@ -160,10 +162,11 @@ export function MainContent(props: {
               style={{
                 flex: 1,
                 height: 44,
-                borderRadius: 10,
+                borderRadius: corner(10),
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor: running() ? token("muted") : token("primary"),
+                boxShadow: running() ? undefined : buttonShadow(),
                 opacity: props.canLaunch || running() ? 1 : 0.45,
               }}
               hoverStyle={running() ? undefined : { backgroundColor: token("ring") }}
@@ -181,7 +184,7 @@ export function MainContent(props: {
                 style={{
                   height: 44,
                   paddingHorizontal: 16,
-                  borderRadius: 10,
+                  borderRadius: corner(10),
                   alignItems: "center",
                   justifyContent: "center",
                   borderWidth: 1,
@@ -207,10 +210,11 @@ export function MainContent(props: {
           style={{
             flex: 1,
             minWidth: 250,
-            borderRadius: 16,
+            borderRadius: corner(16),
             borderWidth: 1,
             borderColor: token("border"),
             backgroundColor: token("card"),
+            boxShadow: panelShadow(),
             padding: 20,
             gap: 12,
           }}
@@ -225,7 +229,7 @@ export function MainContent(props: {
                 accessibilityState={{ disabled: !props.canDelete }}
                 onPress={beginRename}
                 hoverStyle={props.canDelete ? { backgroundColor: token("muted") } : undefined}
-                style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6 }}
+                style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: corner(6) }}
               >
                 <Text style={{ fontSize: 10, color: props.canDelete ? token("primary") : token("muted-foreground") }}>重命名</Text>
               </View>
@@ -248,7 +252,7 @@ export function MainContent(props: {
                   height: 36,
                   paddingHorizontal: 10,
                   fontSize: 12,
-                  borderRadius: 8,
+                  borderRadius: corner(8),
                   borderWidth: 1,
                   borderColor: token("input"),
                   backgroundColor: token("background"),
@@ -273,10 +277,11 @@ export function MainContent(props: {
                   style={{
                     flex: 1,
                     height: 34,
-                    borderRadius: 9,
+                    borderRadius: corner(9),
                     alignItems: "center",
                     justifyContent: "center",
                     backgroundColor: token("primary"),
+                    boxShadow: buttonShadow(),
                     opacity: renameSaving() ? 0.55 : 1,
                   }}
                 >
@@ -293,7 +298,7 @@ export function MainContent(props: {
                   style={{
                     height: 34,
                     paddingHorizontal: 12,
-                    borderRadius: 9,
+                    borderRadius: corner(9),
                     alignItems: "center",
                     justifyContent: "center",
                     borderWidth: 1,
@@ -317,7 +322,7 @@ export function MainContent(props: {
             hoverStyle={{ backgroundColor: token("muted") }}
             style={{
               height: 34,
-              borderRadius: 9,
+              borderRadius: corner(9),
               alignItems: "center",
               justifyContent: "center",
               borderWidth: 1,
@@ -338,7 +343,7 @@ export function MainContent(props: {
             hoverStyle={props.canDelete ? { backgroundColor: token("muted") } : undefined}
             style={{
               height: 34,
-              borderRadius: 9,
+              borderRadius: corner(9),
               alignItems: "center",
               justifyContent: "center",
               borderWidth: 1,
@@ -353,7 +358,7 @@ export function MainContent(props: {
           </View>
           <View style={{ height: 1, backgroundColor: token("border") }} />
           <Text style={{ fontSize: 10, color: token("muted-foreground") }}>复用目录</Text>
-          <Text style={{ fontSize: 10, fontFamily: "Menlo", lineHeight: 16, color: token("muted-foreground") }}>
+          <Text style={{ fontSize: 10, fontFamily: monoFont(), lineHeight: 16, color: token("muted-foreground") }}>
             versions/{game().folder}
           </Text>
         </View>

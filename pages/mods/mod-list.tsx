@@ -1,5 +1,6 @@
 import { Image, Text, token, View } from "nsh";
 import { formatModSize, type ModEntry } from "../../minecraft";
+import { corner, panelShadow } from "../../skin";
 import { Badge, CreeperFace, Dot, formatDay } from "../../ui";
 
 export function ModRow(props: {
@@ -18,24 +19,25 @@ export function ModRow(props: {
         gap: 12,
         paddingHorizontal: 14,
         paddingVertical: 11,
-        borderRadius: 12,
+        borderRadius: corner(12),
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("background"),
+        boxShadow: panelShadow(),
         opacity: props.busy ? 0.5 : 1,
       }}
     >
       {props.mod.iconUrl ? (
         <Image
           src={props.mod.iconUrl}
-          style={{ width: 40, height: 40, borderRadius: 9, backgroundColor: token("secondary"), opacity: props.mod.enabled ? 1 : 0.55 }}
+          style={{ width: 40, height: 40, borderRadius: corner(9), backgroundColor: token("secondary"), opacity: props.mod.enabled ? 1 : 0.55 }}
         />
       ) : (
         <View
           style={{
             width: 40,
             height: 40,
-            borderRadius: 9,
+            borderRadius: corner(9),
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: props.mod.enabled ? token("secondary") : token("muted"),
@@ -66,7 +68,7 @@ export function ModRow(props: {
           accessibilityLabel={`打开模组 ${props.mod.title} 的页面`}
           onPress={props.onOpenPage}
           hoverStyle={{ backgroundColor: token("muted") }}
-          style={{ height: 30, paddingHorizontal: 9, borderRadius: 8, alignItems: "center", justifyContent: "center" }}
+          style={{ height: 30, paddingHorizontal: 9, borderRadius: corner(8), alignItems: "center", justifyContent: "center" }}
         >
           <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>页面</Text>
         </View>
@@ -81,7 +83,7 @@ export function ModRow(props: {
         style={{
           height: 30,
           paddingHorizontal: 11,
-          borderRadius: 8,
+          borderRadius: corner(8),
           alignItems: "center",
           justifyContent: "center",
           borderWidth: 1,
@@ -98,7 +100,7 @@ export function ModRow(props: {
         accessibilityState={{ disabled: props.busy }}
         onPress={props.onRemove}
         hoverStyle={props.busy ? undefined : { backgroundColor: token("muted") }}
-        style={{ height: 30, paddingHorizontal: 9, borderRadius: 8, alignItems: "center", justifyContent: "center" }}
+        style={{ height: 30, paddingHorizontal: 9, borderRadius: corner(8), alignItems: "center", justifyContent: "center" }}
       >
         <Text style={{ fontSize: 11, color: token("destructive") }}>移除</Text>
       </View>
@@ -143,7 +145,7 @@ export function ModGroup(props: {
             style={{
               height: 30,
               paddingHorizontal: 12,
-              borderRadius: 8,
+              borderRadius: corner(8),
               alignItems: "center",
               justifyContent: "center",
               borderWidth: 1,

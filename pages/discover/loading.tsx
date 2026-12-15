@@ -1,4 +1,5 @@
 import { Text, token, View } from "nsh";
+import { corner, panelShadow } from "../../skin";
 
 const PULSE = {
   animationName: "pulse",
@@ -27,7 +28,7 @@ export function LoadingLabel(props: { children: string; testID?: string; align?:
             style={{
               width: 5,
               height: 5,
-              borderRadius: 3,
+              borderRadius: corner(3),
               backgroundColor: token("primary"),
               animationName: "bounce",
               animationDuration: "1s",
@@ -54,17 +55,18 @@ export function DiscoverHitSkeletonList(props: { count?: number }) {
             alignItems: "center",
             gap: 12,
             padding: 12,
-            borderRadius: 14,
+            borderRadius: corner(14),
             borderWidth: 1,
             borderColor: token("border"),
             backgroundColor: token("card"),
+            boxShadow: panelShadow(),
           }}
         >
           <View
             style={{
               width: 44,
               height: 44,
-              borderRadius: 11,
+              borderRadius: corner(11),
               backgroundColor: token("secondary"),
               ...PULSE,
               animationDelay: `${index * 90}ms`,
@@ -75,7 +77,7 @@ export function DiscoverHitSkeletonList(props: { count?: number }) {
               style={{
                 width: "34%",
                 height: 13,
-                borderRadius: 999,
+                borderRadius: corner(999),
                 backgroundColor: token("secondary"),
                 ...PULSE,
                 animationDelay: `${index * 90}ms`,
@@ -85,7 +87,7 @@ export function DiscoverHitSkeletonList(props: { count?: number }) {
               style={{
                 width: "62%",
                 height: 10,
-                borderRadius: 999,
+                borderRadius: corner(999),
                 backgroundColor: token("muted"),
                 ...PULSE,
                 animationDelay: `${index * 90}ms`,
@@ -96,7 +98,7 @@ export function DiscoverHitSkeletonList(props: { count?: number }) {
             style={{
               width: 78,
               height: 30,
-              borderRadius: 10,
+              borderRadius: corner(10),
               backgroundColor: token("secondary"),
               ...PULSE,
               animationDelay: `${index * 90}ms`,

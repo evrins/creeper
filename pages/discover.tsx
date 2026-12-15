@@ -18,6 +18,7 @@ import {
   sourceName,
   sourceOf,
 } from "../sources";
+import { corner, panelShadow } from "../skin";
 import { Badge, CreeperFace, message } from "../ui";
 import { fetchInstallChoice, installChosenVersion, updateInstalledModpack } from "./discover/actions";
 import { DiscoverHitCard } from "./discover/hit-card";
@@ -282,7 +283,7 @@ export function DiscoverPage(props: {
           style={{
             width: 38,
             height: 38,
-            borderRadius: 10,
+            borderRadius: corner(10),
             alignItems: "center",
             justifyContent: "center",
             borderWidth: 1,
@@ -384,10 +385,11 @@ export function DiscoverPage(props: {
               alignItems: "center",
               gap: 8,
               padding: 36,
-              borderRadius: 16,
+              borderRadius: corner(16),
               borderWidth: 1,
               borderColor: token("border"),
               backgroundColor: token("card"),
+              boxShadow: panelShadow(),
             }}
           >
             <CreeperFace size={34} />
@@ -422,7 +424,7 @@ export function DiscoverPage(props: {
             accessibilityLabel="重试加载更多"
             onPress={() => void loadMore()}
             hoverStyle={{ backgroundColor: token("muted") }}
-            style={{ paddingVertical: 10, alignItems: "center", borderRadius: 10 }}
+            style={{ paddingVertical: 10, alignItems: "center", borderRadius: corner(10) }}
           >
             <Text style={{ fontSize: 11, color: token("destructive") }}>{`加载更多失败：${moreError()} · 点击重试`}</Text>
           </View>

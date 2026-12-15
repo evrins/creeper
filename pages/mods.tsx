@@ -27,6 +27,7 @@ import {
   type ModrinthVersion,
 } from "../modrinth";
 import { projectVersionsFor, updateModpackFor } from "../sources";
+import { buttonShadow, corner, monoFont, panelShadow } from "../skin";
 import { Badge, CreeperFace, message } from "../ui";
 import { ModGroup } from "./mods/mod-list";
 
@@ -282,7 +283,7 @@ export function ModsPage(props: {
           style={{
             width: 38,
             height: 38,
-            borderRadius: 10,
+            borderRadius: corner(10),
             alignItems: "center",
             justifyContent: "center",
             borderWidth: 1,
@@ -298,7 +299,7 @@ export function ModsPage(props: {
             <Text style={{ fontSize: 25, fontWeight: 700, color: token("foreground") }}>模组</Text>
             <Badge>{`${enabledCount()} / ${list().length} 已启用`}</Badge>
           </View>
-          <Text style={{ fontSize: 11, fontFamily: "Menlo", color: token("muted-foreground"), numberOfLines: 1 }}>
+          <Text style={{ fontSize: 11, fontFamily: monoFont(), color: token("muted-foreground"), numberOfLines: 1 }}>
             {`${props.instance.name} · ${props.instance.path}/mods`}
           </Text>
         </View>
@@ -311,10 +312,11 @@ export function ModsPage(props: {
           style={{
             height: 38,
             paddingHorizontal: 16,
-            borderRadius: 9,
+            borderRadius: corner(9),
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: token("primary"),
+            boxShadow: buttonShadow(),
             opacity: pending() === null ? 1 : 0.55,
           }}
         >
@@ -345,10 +347,11 @@ export function ModsPage(props: {
               alignItems: "center",
               gap: 8,
               padding: 36,
-              borderRadius: 16,
+              borderRadius: corner(16),
               borderWidth: 1,
               borderColor: token("border"),
               backgroundColor: token("card"),
+              boxShadow: panelShadow(),
             }}
           >
             <CreeperFace size={34} />

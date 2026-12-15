@@ -1,6 +1,7 @@
 import { signal, Text, token, View } from "nsh";
 import { Input } from "nsh/base";
 import { accountKey, NAME_LIMIT, type Account } from "../../accounts";
+import { buttonShadow, corner, panelShadow } from "../../skin";
 import { MicrosoftLoginBox, type MicrosoftLogin } from "./microsoft-login";
 
 export function AccountsCard(props: {
@@ -29,10 +30,11 @@ export function AccountsCard(props: {
     <View
       style={{
         maxWidth: 620,
-        borderRadius: 16,
+        borderRadius: corner(16),
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
+        boxShadow: panelShadow(),
         padding: 22,
         gap: 14,
       }}
@@ -58,7 +60,7 @@ export function AccountsCard(props: {
                 borderColor: token("border"),
               }}
             >
-              <View style={{ width: 24, height: 24, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: token("secondary") }}>
+              <View style={{ width: 24, height: 24, borderRadius: corner(6), alignItems: "center", justifyContent: "center", backgroundColor: token("secondary") }}>
                 <Text style={{ fontSize: 11, fontWeight: 700, color: token("primary") }}>{entry.name.slice(0, 1).toUpperCase()}</Text>
               </View>
               <Text style={{ flex: 1, fontSize: 13, fontWeight: 600, color: token("foreground") }}>{entry.name}</Text>
@@ -70,7 +72,7 @@ export function AccountsCard(props: {
                 accessibilityLabel={`移除账号 ${entry.name}`}
                 onPress={() => props.onRemoveAccount(key)}
                 hoverStyle={{ backgroundColor: token("muted") }}
-                style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}
+                style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: corner(6) }}
               >
                 <Text style={{ fontSize: 11, color: token("destructive") }}>移除</Text>
               </View>
@@ -95,7 +97,7 @@ export function AccountsCard(props: {
             height: 38,
             paddingHorizontal: 12,
             fontSize: 13,
-            borderRadius: 9,
+            borderRadius: corner(9),
             borderWidth: 1,
             borderColor: token("input"),
             backgroundColor: token("background"),
@@ -111,10 +113,11 @@ export function AccountsCard(props: {
           style={{
             height: 38,
             paddingHorizontal: 16,
-            borderRadius: 9,
+            borderRadius: corner(9),
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: token("primary"),
+            boxShadow: buttonShadow(),
           }}
         >
           <Text style={{ fontSize: 12, fontWeight: 700, color: token("primary-foreground") }}>添加</Text>
@@ -139,7 +142,7 @@ export function AccountsCard(props: {
             height: 38,
             alignSelf: "flex-start",
             paddingHorizontal: 16,
-            borderRadius: 9,
+            borderRadius: corner(9),
             alignItems: "center",
             justifyContent: "center",
             borderWidth: 1,

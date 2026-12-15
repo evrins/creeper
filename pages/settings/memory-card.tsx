@@ -2,6 +2,7 @@ import { Text, token, View } from "nsh";
 import { Slider } from "nsh/base";
 import { formatMemoryMb, HEAP_STEP_MB, MIN_HEAP_MB } from "../../minecraft";
 import { InfoRow } from "../../ui";
+import { corner, panelShadow } from "../../skin";
 
 export function MemoryCard(props: {
   memoryMb: number;
@@ -17,10 +18,11 @@ export function MemoryCard(props: {
     <View
       style={{
         maxWidth: 620,
-        borderRadius: 16,
+        borderRadius: corner(16),
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
+        boxShadow: panelShadow(),
         padding: 22,
         gap: 16,
       }}
@@ -61,9 +63,9 @@ export function MemoryCard(props: {
         onChange={(event) => props.onMemory(Number(event.value))}
         onChangeEnd={props.onMemoryCommit}
         trackStyle={{ height: 22, justifyContent: "center" }}
-        indicatorStyle={{ height: 5, borderRadius: 3, backgroundColor: token("muted") }}
-        rangeStyle={{ height: 5, borderRadius: 3, backgroundColor: token("primary") }}
-        thumbStyle={{ width: 17, height: 17, borderRadius: 9, backgroundColor: token("primary"), borderWidth: 2, borderColor: token("background") }}
+        indicatorStyle={{ height: 5, borderRadius: corner(3), backgroundColor: token("muted") }}
+        rangeStyle={{ height: 5, borderRadius: corner(3), backgroundColor: token("primary") }}
+        thumbStyle={{ width: 17, height: 17, borderRadius: corner(9), backgroundColor: token("primary"), borderWidth: 2, borderColor: token("background") }}
       />
       <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
         {props.totalMemoryMb === null

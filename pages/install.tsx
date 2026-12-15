@@ -2,6 +2,7 @@ import { computed, effect, resource, Scroll, signal, Text, token, View } from "n
 import { Input } from "nsh/base";
 import { fetchVersionManifest, installGame, type MinecraftVersion } from "../install";
 import { instanceNameProblem } from "../minecraft";
+import { buttonShadow, corner, monoFont } from "../skin";
 import { Badge, message } from "../ui";
 
 const VERSION_TYPE_LABEL: Record<string, string> = {
@@ -113,7 +114,7 @@ export function InstallPage(props: {
           style={{
             width: 38,
             height: 38,
-            borderRadius: 10,
+            borderRadius: corner(10),
             alignItems: "center",
             justifyContent: "center",
             borderWidth: 1,
@@ -152,13 +153,13 @@ export function InstallPage(props: {
                 style={{
                   paddingHorizontal: 10,
                   paddingVertical: 4,
-                  borderRadius: 999,
+                  borderRadius: corner(999),
                   borderWidth: 1,
                   borderColor: current ? token("primary") : token("border"),
                   backgroundColor: current ? token("secondary") : token("background"),
                 }}
               >
-                <Text style={{ fontSize: 10, fontFamily: "Menlo", color: current ? token("foreground") : token("muted-foreground") }}>
+                <Text style={{ fontSize: 10, fontFamily: monoFont(), color: current ? token("foreground") : token("muted-foreground") }}>
                   {entry}
                 </Text>
               </View>
@@ -183,7 +184,7 @@ export function InstallPage(props: {
             height: 40,
             paddingHorizontal: 13,
             fontSize: 13,
-            borderRadius: 10,
+            borderRadius: corner(10),
             borderWidth: 1,
             borderColor: token("input"),
             backgroundColor: token("background"),
@@ -200,10 +201,11 @@ export function InstallPage(props: {
           style={{
             height: 40,
             paddingHorizontal: 20,
-            borderRadius: 10,
+            borderRadius: corner(10),
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: token("primary"),
+            boxShadow: buttonShadow(),
             opacity: pending() || version() === null ? 0.45 : 1,
           }}
         >
@@ -238,7 +240,7 @@ export function InstallPage(props: {
           style={{
             paddingHorizontal: 10,
             paddingVertical: 4,
-            borderRadius: 999,
+            borderRadius: corner(999),
             borderWidth: 1,
             borderColor: snapshots() ? token("primary") : token("border"),
             backgroundColor: snapshots() ? token("secondary") : token("background"),
@@ -276,13 +278,13 @@ export function InstallPage(props: {
                   gap: 10,
                   paddingHorizontal: 12,
                   paddingVertical: 9,
-                  borderRadius: 9,
+                  borderRadius: corner(9),
                   borderWidth: 1,
                   borderColor: current ? token("primary") : token("border"),
                   backgroundColor: current ? token("secondary") : token("background"),
                 }}
               >
-                <Text style={{ flex: 1, fontSize: 12, fontWeight: 600, fontFamily: "Menlo", color: token("foreground") }}>
+                <Text style={{ flex: 1, fontSize: 12, fontWeight: 600, fontFamily: monoFont(), color: token("foreground") }}>
                   {entry.id}
                 </Text>
                 <Text style={{ fontSize: 10, color: token("muted-foreground") }}>

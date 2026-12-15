@@ -1,6 +1,7 @@
 import { Overlay, Scroll, Text, token, View } from "nsh";
 import type { Instance } from "../../minecraft";
 import { CONTENT_KINDS, type ContentKind, type ModrinthHit, type ModrinthVersion } from "../../modrinth";
+import { corner, panelShadow } from "../../skin";
 import { formatDay } from "../../ui";
 
 /** A project's versions, opened for the user to pick one to install. */
@@ -32,10 +33,11 @@ export function VersionPickerOverlay(props: {
             width: 680,
             padding: 20,
             gap: 14,
-            borderRadius: 16,
+            borderRadius: corner(16),
             borderWidth: 1,
             borderColor: token("border"),
             backgroundColor: token("card"),
+            boxShadow: panelShadow(),
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -56,7 +58,7 @@ export function VersionPickerOverlay(props: {
               style={{
                 height: 32,
                 paddingHorizontal: 14,
-                borderRadius: 9,
+                borderRadius: corner(9),
                 alignItems: "center",
                 justifyContent: "center",
                 borderWidth: 1,
@@ -79,7 +81,7 @@ export function VersionPickerOverlay(props: {
                 style={{
                   padding: 10,
                   gap: 4,
-                  borderRadius: 10,
+                  borderRadius: corner(10),
                   borderWidth: 1,
                   borderColor: token("border"),
                   backgroundColor: token("background"),

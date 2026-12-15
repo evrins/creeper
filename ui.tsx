@@ -1,4 +1,5 @@
 import { Clipboard, computed, Scroll, signal, Text, token, View, type ScrollRef } from "nsh";
+import { corner, monoFont, panelShadow } from "./skin";
 
 export type Status = "idle" | "starting" | "running" | "exited" | "failed";
 
@@ -26,7 +27,7 @@ export function CreeperFace(props: { size?: number }) {
       style={{
         width: size(),
         height: size(),
-        borderRadius: size() * 0.22,
+        borderRadius: corner(size() * 0.22),
         overflow: "hidden",
         backgroundColor: token("primary"),
       }}
@@ -54,7 +55,7 @@ export function Badge(props: { children: string }) {
       style={{
         paddingHorizontal: 9,
         paddingVertical: 4,
-        borderRadius: 999,
+        borderRadius: corner(999),
         backgroundColor: token("secondary"),
       }}
     >
@@ -64,7 +65,7 @@ export function Badge(props: { children: string }) {
 }
 
 export function Dot(props: { color: string }) {
-  return <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: props.color }} />;
+  return <View style={{ width: 7, height: 7, borderRadius: corner(4), backgroundColor: props.color }} />;
 }
 
 
@@ -79,7 +80,7 @@ export function StatusPill(props: { status: Status }) {
         : token("muted-foreground"),
   );
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: token("secondary") }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: corner(999), backgroundColor: token("secondary") }}>
       <Dot color={color()} />
       <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>{view().label}</Text>
     </View>
@@ -97,7 +98,7 @@ export function LogConsole(props: { lines: string[]; onClear: () => void; ref: (
     timer = setTimeout(() => copied.set(false), 1500);
   };
   return (
-    <View style={{ flex: 1, minHeight: 140, borderRadius: 16, borderWidth: 1, borderColor: token("border"), backgroundColor: token("card"), overflow: "hidden" }}>
+    <View style={{ flex: 1, minHeight: 140, borderRadius: corner(16), borderWidth: 1, borderColor: token("border"), backgroundColor: token("card"), boxShadow: panelShadow(), overflow: "hidden" }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 11, borderBottomWidth: 1, borderColor: token("border") }}>
         <Dot color={token("primary")} />
         <Text style={{ fontSize: 12, fontWeight: 600, color: token("foreground") }}>启动日志</Text>
@@ -110,7 +111,7 @@ export function LogConsole(props: { lines: string[]; onClear: () => void; ref: (
         </View>
       </View>
       <Scroll ref={(node) => props.ref(node)} style={{ flex: 1 }} contentStyle={{ padding: 14, gap: 3 }}>
-        <Text style={{ fontSize: 11, lineHeight: 17, fontFamily: "Menlo", color: props.lines.length === 0 ? token("muted-foreground") : token("foreground"), userSelect: "text" }}>
+        <Text style={{ fontSize: 11, lineHeight: 17, fontFamily: monoFont(), color: props.lines.length === 0 ? token("muted-foreground") : token("foreground"), userSelect: "text" }}>
           {props.lines.length === 0 ? "游戏的 stdout 和 stderr 会显示在这里。" : props.lines.join("\n")}
         </Text>
       </Scroll>

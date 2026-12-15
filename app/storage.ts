@@ -1,5 +1,6 @@
 import { Storage } from "nsh";
 import { NAME_LIMIT, parseAccounts, savedAccountKey, type Account } from "../accounts";
+import { parseSkin, type Skin } from "../skin";
 import {
   DEFAULT_GAME_ROOT,
   DEFAULT_WINDOW,
@@ -19,6 +20,7 @@ const FULLSCREEN_KEY = "creeper.fullscreen";
 const GAME_DIRS_KEY = "creeper.gameDirs";
 const ACCOUNTS_KEY = "creeper.accounts";
 const ACCOUNT_KEY = "creeper.account";
+const SKIN_KEY = "creeper.skin";
 
 /** A saved heap in MB, or `null` when it was never chosen. */
 export function storedHeap(value: string | null): number | null {
@@ -51,10 +53,11 @@ export interface BootData {
   memoryMb: number | null;
   window: LaunchWindow | null;
   totalMb: number | null;
+  skin: Skin;
 }
 
 export async function loadBootData(): Promise<BootData> {
-  const [storedName, storedAccountsValue, storedAccount, memory, storedDirs, totalMb, storedWidth, storedHeight, storedFullscreen] =
+  const [storedName, storedAccountsValue, storedAccount, memory, storedDirs, totalMb, storedWidth, storedHeight, storedFullscreen, storedSkin] =
     await Promise.all([
       Storage.getItem(USERNAME_KEY).catch(() => null),
       Storage.getItem(ACCOUNTS_KEY).catch(() => null),
@@ -65,6 +68,7 @@ export async function loadBootData(): Promise<BootData> {
       Storage.getItem(WINDOW_WIDTH_KEY).catch(() => null),
       Storage.getItem(WINDOW_HEIGHT_KEY).catch(() => null),
       Storage.getItem(FULLSCREEN_KEY).catch(() => null),
+      Storage.getItem(SKIN_KEY).catch(() => null),
     ]);
   const gameDirs = storedGameDirs(storedDirs);
   const instances = await discoverInstances(gameDirs);
@@ -88,6 +92,7 @@ export async function loadBootData(): Promise<BootData> {
     memoryMb: storedHeap(memory),
     window: storedWindow,
     totalMb,
+    skin: parseSkin(storedSkin),
   };
 }
 
@@ -119,4 +124,8 @@ export function persistSelectedAccount(key: string): void {
 
 export function clearSelectedAccount(): void {
   Storage.removeItem(ACCOUNT_KEY).catch(() => undefined);
+}
+
+export function persistSkin(skin: Skin): void {
+  Storage.setItem(SKIN_KEY, skin).catch(() => undefined);
 }

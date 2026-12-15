@@ -791,6 +791,46 @@ test("deletes an instance and its game directory", async () => {
   }
 });
 
+test("switches between the classic and Minecraft skins", async () => {
+  const screen = await app();
+  await screen.press("id:settings");
+  await screen.waitFor("id:skin:minecraft");
+  const classicColor = screen.spanStyle("text:皮肤").color;
+  const classicCard = screen.viewStyle("id:skin-card")?.backgroundColor;
+  expect(screen.spanStyle("text:皮肤").fontFamily ?? null).toBeNull();
+
+  await screen.press("id:skin:minecraft");
+  await screen.waitUntil(() => screen.storage()["creeper.skin"] === "minecraft");
+  await screen.waitUntil(() => screen.spanStyle("text:皮肤").color !== classicColor);
+  const minecraft = screen.spanStyle("text:皮肤");
+  expect(minecraft.fontFamily).toBeTruthy();
+  expect(minecraft.fontFamily).not.toBe("Menlo");
+  expect(screen.viewStyle("id:skin-card")?.backgroundColor).not.toBe(classicCard);
+  expect(screen.accessibility("id:skin:minecraft")?.selected).toBe(true);
+  expect(screen.accessibility("id:skin:classic")?.selected).toBe(false);
+
+  await screen.press("id:skin:classic");
+  await screen.waitUntil(() => screen.storage()["creeper.skin"] === "classic");
+  await screen.waitUntil(() => screen.spanStyle("text:皮肤").color === classicColor);
+  expect(screen.spanStyle("text:皮肤").fontFamily ?? null).toBeNull();
+  expect(screen.viewStyle("id:skin-card")?.backgroundColor).toBe(classicCard);
+});
+
+test("restores the Minecraft skin from storage", async () => {
+  const screen = await open("./App.tsx", {
+    platform: "macos",
+    width: 1160,
+    height: 800,
+    storage: { "creeper.skin": "minecraft" },
+  });
+  await screen.waitUntil(() => screen.spanStyle("text:Creeper").fontFamily !== undefined);
+  expect(screen.spanStyle("text:Creeper").fontFamily).toBeTruthy();
+  await screen.press("id:settings");
+  await screen.waitFor("id:skin:minecraft");
+  expect(screen.accessibility("id:skin:minecraft")?.selected).toBe(true);
+  expect(screen.spanStyle("text:皮肤").fontFamily).toBeTruthy();
+});
+
 test("saves the heap the slider picks", async () => {
   const screen = await app();
   await screen.press("id:settings");

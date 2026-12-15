@@ -3,6 +3,7 @@ import { Input } from "nsh/base";
 import type { Instance } from "../../minecraft";
 import { CONTENT_KINDS, SEARCH_SORTS, type ContentKind, type ContentSource, type SearchSort } from "../../modrinth";
 import { CONTENT_SOURCES, sourceName } from "../../sources";
+import { buttonShadow, corner, monoFont } from "../../skin";
 
 export function DiscoverTargetBar(props: {
   instances: Instance[];
@@ -45,7 +46,7 @@ export function DiscoverTargetBar(props: {
               style={{
                 paddingHorizontal: 12,
                 paddingVertical: 5,
-                borderRadius: 999,
+                borderRadius: corner(999),
                 borderWidth: 1,
                 borderColor: current ? token("primary") : token("border"),
                 backgroundColor: current ? token("secondary") : token("background"),
@@ -82,7 +83,7 @@ export function DiscoverTargetBar(props: {
                 style={{
                   paddingHorizontal: 10,
                   paddingVertical: 4,
-                  borderRadius: 999,
+                  borderRadius: corner(999),
                   borderWidth: 1,
                   borderColor: current ? token("primary") : token("border"),
                   backgroundColor: current ? token("secondary") : token("background"),
@@ -106,7 +107,7 @@ export function DiscoverTargetBar(props: {
             style={{
               paddingHorizontal: 10,
               paddingVertical: 4,
-              borderRadius: 999,
+              borderRadius: corner(999),
               borderWidth: 1,
               borderColor: props.newModpack ? token("primary") : token("border"),
               backgroundColor: props.newModpack ? token("secondary") : token("background"),
@@ -136,13 +137,13 @@ export function DiscoverTargetBar(props: {
                   style={{
                     paddingHorizontal: 10,
                     paddingVertical: 4,
-                    borderRadius: 999,
+                    borderRadius: corner(999),
                     borderWidth: 1,
                     borderColor: current ? token("primary") : token("border"),
                     backgroundColor: current ? token("secondary") : token("background"),
                   }}
                 >
-                  <Text style={{ fontSize: 10, fontFamily: "Menlo", color: current ? token("foreground") : token("muted-foreground") }}>
+                  <Text style={{ fontSize: 10, fontFamily: monoFont(), color: current ? token("foreground") : token("muted-foreground") }}>
                     {entry}
                   </Text>
                 </View>
@@ -163,7 +164,7 @@ export function DiscoverTargetBar(props: {
               height: 36,
               paddingHorizontal: 13,
               fontSize: 12,
-              borderRadius: 10,
+              borderRadius: corner(10),
               borderWidth: 1,
               borderColor: token("input"),
               backgroundColor: token("background"),
@@ -188,7 +189,7 @@ export function DiscoverTargetBar(props: {
             height: 40,
             paddingHorizontal: 13,
             fontSize: 13,
-            borderRadius: 10,
+            borderRadius: corner(10),
             borderWidth: 1,
             borderColor: token("input"),
             backgroundColor: token("background"),
@@ -204,10 +205,11 @@ export function DiscoverTargetBar(props: {
           style={{
             height: 40,
             paddingHorizontal: 20,
-            borderRadius: 10,
+            borderRadius: corner(10),
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: token("primary"),
+            boxShadow: buttonShadow(),
           }}
         >
           <Text style={{ fontSize: 12, fontWeight: 700, color: token("primary-foreground") }}>搜索</Text>
@@ -228,7 +230,7 @@ export function DiscoverTargetBar(props: {
               style={{
                 paddingHorizontal: 13,
                 paddingVertical: 7,
-                borderRadius: 999,
+                borderRadius: corner(999),
                 borderWidth: 1,
                 borderColor: current ? token("primary") : token("border"),
                 backgroundColor: current ? token("secondary") : token("background"),
@@ -257,7 +259,7 @@ export function DiscoverTargetBar(props: {
               style={{
                 paddingHorizontal: 11,
                 paddingVertical: 5,
-                borderRadius: 999,
+                borderRadius: corner(999),
                 borderWidth: 1,
                 borderColor: current ? token("primary") : token("border"),
                 backgroundColor: current ? token("secondary") : token("background"),
@@ -290,7 +292,7 @@ export function DiscoverTargetBar(props: {
                   style={{
                     paddingHorizontal: 10,
                     paddingVertical: 4,
-                    borderRadius: 999,
+                    borderRadius: corner(999),
                     borderWidth: 1,
                     borderColor: current ? token("primary") : token("border"),
                     backgroundColor: current ? token("secondary") : token("background"),

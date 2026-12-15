@@ -1,6 +1,7 @@
 import { signal, Text, token, View } from "nsh";
 import { Input } from "nsh/base";
 import { DEFAULT_GAME_ROOT } from "../../minecraft";
+import { buttonShadow, corner, monoFont, panelShadow } from "../../skin";
 
 export function DirectoriesCard(props: {
   gameDirs: string[];
@@ -24,10 +25,11 @@ export function DirectoriesCard(props: {
     <View
       style={{
         maxWidth: 620,
-        borderRadius: 16,
+        borderRadius: corner(16),
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
+        boxShadow: panelShadow(),
         padding: 22,
         gap: 14,
       }}
@@ -53,14 +55,14 @@ export function DirectoriesCard(props: {
               borderColor: token("border"),
             }}
           >
-            <Text style={{ flex: 1, fontSize: 11, fontFamily: "Menlo", color: token("foreground") }}>{dir}</Text>
+            <Text style={{ flex: 1, fontSize: 11, fontFamily: monoFont(), color: token("foreground") }}>{dir}</Text>
             <View
               testID={`game-dir-remove:${index}`}
               role="button"
               accessibilityLabel={`移除游戏目录 ${dir}`}
               onPress={() => props.onRemoveDirectory(dir)}
               hoverStyle={{ backgroundColor: token("muted") }}
-              style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}
+              style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: corner(6) }}
             >
               <Text style={{ fontSize: 11, color: token("destructive") }}>移除</Text>
             </View>
@@ -83,8 +85,8 @@ export function DirectoriesCard(props: {
             height: 38,
             paddingHorizontal: 12,
             fontSize: 12,
-            fontFamily: "Menlo",
-            borderRadius: 9,
+            fontFamily: monoFont(),
+            borderRadius: corner(9),
             borderWidth: 1,
             borderColor: token("input"),
             backgroundColor: token("background"),
@@ -100,10 +102,11 @@ export function DirectoriesCard(props: {
           style={{
             height: 38,
             paddingHorizontal: 16,
-            borderRadius: 9,
+            borderRadius: corner(9),
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: token("primary"),
+            boxShadow: buttonShadow(),
           }}
         >
           <Text style={{ fontSize: 12, fontWeight: 700, color: token("primary-foreground") }}>添加</Text>

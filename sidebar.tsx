@@ -1,5 +1,6 @@
 import { Scroll, Text, token, View } from "nsh";
 import type { Instance } from "./minecraft";
+import { corner, sidebarTexture } from "./skin";
 import { CreeperFace } from "./ui";
 
 function InstanceRow(props: {
@@ -22,7 +23,7 @@ function InstanceRow(props: {
         paddingVertical: 11,
         paddingHorizontal: 14,
         marginHorizontal: 8,
-        borderRadius: 10,
+        borderRadius: corner(10),
         backgroundColor: props.active ? token("sidebar-accent") : "transparent",
       }}
     >
@@ -41,7 +42,7 @@ function InstanceRow(props: {
           {`${props.instance.gameVersion} · ${props.instance.mods} 个模组`}
         </Text>
       </View>
-      {props.active ? <View style={{ width: 3, height: 16, borderRadius: 2, backgroundColor: token("primary") }} /> : null}
+      {props.active ? <View style={{ width: 3, height: 16, borderRadius: corner(2), backgroundColor: token("primary") }} /> : null}
     </View>
   );
 }
@@ -61,9 +62,11 @@ export function Sidebar(props: {
 }) {
   return (
     <View
+      testID="sidebar"
       style={{
         width: 252,
         backgroundColor: token("sidebar"),
+        backgroundImage: sidebarTexture(),
         borderRightWidth: 1,
         borderColor: token("sidebar-border"),
       }}
@@ -90,7 +93,7 @@ export function Sidebar(props: {
             style={{
               width: 20,
               height: 20,
-              borderRadius: 6,
+              borderRadius: corner(6),
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: props.installOpen ? token("secondary") : "transparent",
@@ -116,7 +119,7 @@ export function Sidebar(props: {
               hoverStyle={{ backgroundColor: token("muted") }}
               style={{
                 height: 30,
-                borderRadius: 8,
+                borderRadius: corner(8),
                 alignItems: "center",
                 justifyContent: "center",
                 borderWidth: 1,
@@ -151,7 +154,7 @@ export function Sidebar(props: {
             gap: 10,
             paddingVertical: 10,
             paddingHorizontal: 14,
-            borderRadius: 10,
+            borderRadius: corner(10),
             backgroundColor: props.discoverOpen ? token("sidebar-accent") : "transparent",
           }}
         >
@@ -159,7 +162,7 @@ export function Sidebar(props: {
             style={{
               width: 18,
               height: 18,
-              borderRadius: 5,
+              borderRadius: corner(5),
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: token("secondary"),
@@ -168,7 +171,7 @@ export function Sidebar(props: {
             <Text style={{ fontSize: 10, fontWeight: 700, color: token("primary") }}>⌕</Text>
           </View>
           <Text style={{ flex: 1, fontSize: 13, fontWeight: 600, color: token("sidebar-accent-foreground") }}>发现</Text>
-          {props.discoverOpen ? <View style={{ width: 3, height: 16, borderRadius: 2, backgroundColor: token("primary") }} /> : null}
+          {props.discoverOpen ? <View style={{ width: 3, height: 16, borderRadius: corner(2), backgroundColor: token("primary") }} /> : null}
         </View>
         <View
           testID="settings"
@@ -183,7 +186,7 @@ export function Sidebar(props: {
             gap: 10,
             paddingVertical: 10,
             paddingHorizontal: 14,
-            borderRadius: 10,
+            borderRadius: corner(10),
             backgroundColor: props.settingsOpen ? token("sidebar-accent") : "transparent",
           }}
         >
@@ -191,16 +194,16 @@ export function Sidebar(props: {
             style={{
               width: 18,
               height: 18,
-              borderRadius: 5,
+              borderRadius: corner(5),
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: token("secondary"),
             }}
           >
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: token("primary") }} />
+            <View style={{ width: 6, height: 6, borderRadius: corner(3), backgroundColor: token("primary") }} />
           </View>
           <Text style={{ flex: 1, fontSize: 13, fontWeight: 600, color: token("sidebar-accent-foreground") }}>设置</Text>
-          {props.settingsOpen ? <View style={{ width: 3, height: 16, borderRadius: 2, backgroundColor: token("primary") }} /> : null}
+          {props.settingsOpen ? <View style={{ width: 3, height: 16, borderRadius: corner(2), backgroundColor: token("primary") }} /> : null}
         </View>
       </View>
       <View style={{ gap: 4, paddingHorizontal: 16, paddingBottom: 14 }}>
