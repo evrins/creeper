@@ -1,9 +1,57 @@
-import { Text, token, View } from "nsh";
+import { Text, token, View, type BoxShadowLayer } from "nsh";
 import { corner, panelShadow, SKINS, type Skin } from "../../skin";
 
+type Preview = {
+  radius: (points: number) => number;
+  border: string;
+  canvas: string;
+  texture?: string;
+  bevel?: BoxShadowLayer[];
+  accent: string;
+  ink: string;
+  muted: string;
+};
+
+const PREVIEWS: Record<Skin, Preview> = {
+  classic: {
+    radius: (points) => points,
+    border: "#dde2d6",
+    canvas: "#f6f7f2",
+    accent: "#2f7d3a",
+    ink: "#182016",
+    muted: "#68705f",
+  },
+  minecraft: {
+    radius: () => 0,
+    border: "#1f1f1f",
+    canvas: "#c6c6c6",
+    bevel: [
+      { x: 2, y: 2, blur: 0, color: "#ffffffb3", inset: true },
+      { x: -2, y: -2, blur: 0, color: "#4a4a4aa6", inset: true },
+    ],
+    accent: "#3f7a24",
+    ink: "#1f1f1f",
+    muted: "#5a5a5a",
+  },
+  jolicraft: {
+    radius: (points) => points * (10 / 12),
+    border: "#b29564",
+    canvas: "#f3e8d2",
+    texture:
+      "repeating-linear-gradient(0deg, rgba(107, 74, 38, 0.04) 0 1px, transparent 1px 6px, rgba(255, 250, 236, 0.35) 6px 7px, transparent 7px 12px)",
+    bevel: [
+      { x: 1, y: 1, blur: 0, color: "#fff8e8cc", inset: true },
+      { x: -1, y: -1, blur: 0, color: "#6b4a2680", inset: true },
+    ],
+    accent: "#8a5a22",
+    ink: "#2a1f14",
+    muted: "#6b5840",
+  },
+};
+
 function SkinPreview(props: { skin: Skin }) {
-  const minecraft = props.skin === "minecraft";
-  const radius = (points: number) => (minecraft ? 0 : points);
+  const preview = PREVIEWS[props.skin];
+  const radius = preview.radius;
   return (
     <View
       style={{
@@ -14,14 +62,10 @@ function SkinPreview(props: { skin: Skin }) {
         padding: 9,
         borderRadius: radius(9),
         borderWidth: 1,
-        borderColor: minecraft ? "#1f1f1f" : "#dde2d6",
-        backgroundColor: minecraft ? "#c6c6c6" : "#f6f7f2",
-        boxShadow: minecraft
-          ? [
-              { x: 2, y: 2, blur: 0, color: "#ffffffb3", inset: true },
-              { x: -2, y: -2, blur: 0, color: "#4a4a4aa6", inset: true },
-            ]
-          : undefined,
+        borderColor: preview.border,
+        backgroundColor: preview.canvas,
+        backgroundImage: preview.texture,
+        boxShadow: preview.bevel,
       }}
     >
       <View
@@ -29,7 +73,7 @@ function SkinPreview(props: { skin: Skin }) {
           width: 26,
           height: 26,
           borderRadius: radius(7),
-          backgroundColor: minecraft ? "#3f7a24" : "#2f7d3a",
+          backgroundColor: preview.accent,
         }}
       />
       <View style={{ flex: 1, gap: 5 }}>
@@ -38,7 +82,7 @@ function SkinPreview(props: { skin: Skin }) {
             width: "64%",
             height: 6,
             borderRadius: radius(999),
-            backgroundColor: minecraft ? "#1f1f1f" : "#182016",
+            backgroundColor: preview.ink,
           }}
         />
         <View
@@ -46,7 +90,7 @@ function SkinPreview(props: { skin: Skin }) {
             width: "42%",
             height: 5,
             borderRadius: radius(999),
-            backgroundColor: minecraft ? "#5a5a5a" : "#68705f",
+            backgroundColor: preview.muted,
           }}
         />
       </View>
@@ -55,7 +99,7 @@ function SkinPreview(props: { skin: Skin }) {
           width: 34,
           height: 20,
           borderRadius: radius(6),
-          backgroundColor: minecraft ? "#3f7a24" : "#2f7d3a",
+          backgroundColor: preview.accent,
         }}
       />
     </View>
@@ -96,7 +140,7 @@ export function SkinCard(props: { skin: Skin; onSkin: (skin: Skin) => void }) {
               hoverStyle={{ backgroundColor: token("muted") }}
               style={{
                 flex: 1,
-                minWidth: 210,
+                minWidth: 170,
                 gap: 9,
                 padding: 12,
                 borderRadius: corner(10),

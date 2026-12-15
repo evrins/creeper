@@ -1,5 +1,6 @@
-import { Clipboard, computed, Scroll, signal, Text, token, View, type ScrollRef } from "nsh";
+import { Clipboard, colorScheme, computed, Image, Scroll, signal, Text, token, View, type ScrollRef } from "nsh";
 import { corner, monoFont, panelShadow } from "./skin";
+import grassBlock from "./textures/grass-block.png";
 
 export type Status = "idle" | "starting" | "running" | "exited" | "failed";
 
@@ -16,6 +17,43 @@ export function formatDay(value: number | string | Date): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+const GRASS_TILE = 64;
+
+/** A Jolicraft background tiled with grass_block blocks, resizing with the window. */
+export function GrassBlockBackground() {
+  const grid = signal({ columns: 24, rows: 16 });
+  return (
+    <View
+      testID="grass-background"
+      style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, overflow: "hidden" }}
+      onLayout={(event) => {
+        const columns = Math.ceil(event.bounds.size.width / GRASS_TILE);
+        const rows = Math.ceil(event.bounds.size.height / GRASS_TILE);
+        const current = grid();
+        if (current.columns !== columns || current.rows !== rows) grid.set({ columns, rows });
+      }}
+    >
+      {Array.from({ length: grid().rows }, () => (
+        <View style={{ flexDirection: "row", height: GRASS_TILE }}>
+          {Array.from({ length: grid().columns }, () => (
+            <Image src={grassBlock} fadeDuration={0} style={{ width: GRASS_TILE, height: GRASS_TILE }} />
+          ))}
+        </View>
+      ))}
+      <View
+        style={{
+          position: "absolute",
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
+          backgroundColor: colorScheme() === "dark" ? "#1714118c" : "#f3e8d28c",
+        }}
+      />
+    </View>
+  );
 }
 
 /** A creeper's face, drawn as pixels from the theme's primary. */

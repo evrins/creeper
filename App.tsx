@@ -44,7 +44,7 @@ import { ModsPage } from "./pages/mods";
 import { SettingsPage, type MicrosoftLogin } from "./pages/settings";
 import { Sidebar } from "./sidebar";
 import { activeSkin, applySkin, buttonShadow, corner, screenTexture, type Skin } from "./skin";
-import { CreeperFace, message, type Status } from "./ui";
+import { CreeperFace, GrassBlockBackground, message, type Status } from "./ui";
 
 function App() {
   const selected = signal(0);
@@ -362,7 +362,17 @@ function App() {
   }
 
   return (
-    <View style={{ flex: 1, flexDirection: "row", backgroundColor: token("background"), backgroundImage: screenTexture() }}>
+    <View
+      style={{
+        flex: 1,
+        flexDirection: "row",
+        backgroundColor: token("background"),
+        backgroundImage: screenTexture(),
+        position: "relative",
+        overflow: "hidden",
+      }}
+    >
+      {activeSkin() === "jolicraft" ? <GrassBlockBackground /> : null}
       <Sidebar
         installOpen={installOpen()}
         onInstall={() => {
@@ -388,7 +398,7 @@ function App() {
           discoverOpen.set(true);
         }}
       />
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ flex: 1, minWidth: 0, position: "relative", zIndex: 1 }}>
         {installOpen() ? (
           <InstallPage
             roots={gameDirs()}

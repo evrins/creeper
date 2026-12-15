@@ -69,6 +69,8 @@ export function Sidebar(props: {
         backgroundImage: sidebarTexture(),
         borderRightWidth: 1,
         borderColor: token("sidebar-border"),
+        position: "relative",
+        zIndex: 1,
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 18, paddingVertical: 18 }}>
