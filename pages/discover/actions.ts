@@ -1,4 +1,5 @@
 import { AlertDialog, type AlertDialogResult } from "nsh/base";
+import { recordInstalledContent } from "../../installed-content";
 import { instanceNameProblem, type Instance } from "../../minecraft";
 import {
   installableVersions,
@@ -236,21 +237,34 @@ export async function installChosenVersion(
         if (answer.action !== "install") return;
       }
     }
-    const dependencies = new Map<string, ModrinthVersion>();
+    const dependencies = new Map<string, { title: string; version: ModrinthVersion }>();
     if (plan !== null) {
-      for (const entry of plan.required) dependencies.set(entry.projectId, entry.version);
+      for (const entry of plan.required) {
+        dependencies.set(entry.projectId, { title: entry.title, version: entry.version });
+      }
       for (const entry of chosen) {
-        dependencies.set(entry.projectId, entry.version);
+        dependencies.set(entry.projectId, { title: entry.title, version: entry.version });
         for (const required of entry.requires) {
-          if (!dependencies.has(required.projectId)) dependencies.set(required.projectId, required.version);
+          if (!dependencies.has(required.projectId)) {
+            dependencies.set(required.projectId, { title: required.title, version: required.version });
+          }
         }
       }
       if (version.projectId !== undefined) dependencies.delete(version.projectId);
     }
     let installed = 0;
-    for (const dependency of dependencies.values()) {
-      const written = await installProjectVersion(instance.path, "mod", dependency, { reuse: true });
+    for (const [projectId, dependency] of dependencies) {
+      const written = await installProjectVersion(instance.path, "mod", dependency.version, { reuse: true });
       installed += written.count;
+      await recordInstalledContent(instance.path, {
+        kind: "mod",
+        projectId,
+        slug: "",
+        title: dependency.title,
+        versionId: dependency.version.id,
+        versionNumber: dependency.version.versionNumber,
+        files: written.files,
+      });
     }
     if (selected === "modpack") {
       const files = await installModpackFiles({
@@ -266,6 +280,15 @@ export async function installChosenVersion(
       const result = await installProjectVersion(instance.path, selected, version, {
         world: targetWorld,
         folder: hit.slug,
+      });
+      await recordInstalledContent(instance.path, {
+        kind: selected,
+        projectId: hit.id,
+        slug: hit.slug,
+        title: hit.title,
+        versionId: version.id,
+        versionNumber: version.versionNumber,
+        files: result.files,
       });
       setNotice(
         `已将 ${hit.title} ${version.versionNumber || version.name} 安装到 ${result.path}${installed > 0 ? `，并安装 ${installed} 个依赖` : ""}`,

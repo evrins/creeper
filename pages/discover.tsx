@@ -2,8 +2,10 @@ import { computed, effect, openUrl, resource, Scroll, signal, Text, token, View 
 import type { Instance } from "../minecraft";
 import {
   CONTENT_KINDS,
+  listInstalledContent,
   listWorlds,
   loaderOf,
+  matchInstalledContent,
   projectPageUrl,
   searchProjects,
   type ContentKind,
@@ -45,6 +47,15 @@ export function DiscoverPage(props: {
     () => target()?.path ?? null,
     async (path) => ({ path, names: await listWorlds(path) }),
   );
+  const installedContent = resource(
+    () => target()?.path ?? null,
+    async (path) => ({ path, entries: await listInstalledContent(path) }),
+  );
+  const installedEntries = computed(() => {
+    const data = installedContent();
+    const instance = target();
+    return data && instance && data.path === instance.path ? data.entries : [];
+  });
   const worldNames = computed(() => {
     const data = worlds();
     const instance = target();
@@ -109,6 +120,11 @@ export function DiscoverPage(props: {
   const label = computed(() => CONTENT_KINDS.find((entry) => entry.kind === kind())?.label ?? "");
   const game = computed(() => target());
   const installedPack = computed(() => game()?.modpack ?? null);
+  function isInstalled(hit: ModrinthHit): boolean {
+    const pack = installedPack();
+    if (pack !== null && pack.projectId === hit.id) return true;
+    return matchInstalledContent(installedEntries(), kind(), hit) !== null;
+  }
 
   const feedback = {
     setPending: (id: string | null) => pending.set(id),
@@ -190,7 +206,10 @@ export function DiscoverPage(props: {
         instanceDraft.set("");
         props.onInstalled(folder);
       },
-      onWorldsChanged: () => worlds.refetch(),
+      onWorldsChanged: () => {
+        worlds.refetch();
+        installedContent.refetch();
+      },
     });
   }
 
@@ -345,6 +364,7 @@ export function DiscoverPage(props: {
               newModpack={newModpack()}
               game={game()}
               installedPack={installedPack()}
+              installed={isInstalled(hit)}
               busy={pending() === hit.id}
               anyPending={pending() !== null}
               onInstall={() => void install(hit)}

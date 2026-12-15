@@ -193,6 +193,8 @@ export interface InstallResult {
   count: number;
   /** Where they went: the new world's folder, else the instance. */
   path: string;
+  /** The files or folders written, relative to the instance. */
+  files: string[];
 }
 
 export type { ModLoader };

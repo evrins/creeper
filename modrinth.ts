@@ -16,3 +16,4 @@ export {
   updateModpack,
 } from "./modrinth/modpacks";
 export { updateUserMods, installProjectVersion, listWorlds } from "./modrinth/install";
+export { listInstalledContent, matchInstalledContent, type InstalledContent } from "./modrinth/installed";

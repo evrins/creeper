@@ -10,14 +10,15 @@ export function DiscoverHitCard(props: {
   newModpack: boolean;
   game: Instance | null;
   installedPack: ModpackRecord | null;
+  installed: boolean;
   busy: boolean;
   anyPending: boolean;
   onInstall: () => void;
   onUpdate: () => void;
   onOpenPage: () => void;
 }) {
-  const installed = () => props.installedPack !== null && props.installedPack.projectId === props.hit.id;
-  const canUpdate = () => installed() && props.kind === "modpack" && !props.newModpack;
+  const installedPack = () => props.installedPack !== null && props.installedPack.projectId === props.hit.id;
+  const canUpdate = () => installedPack() && props.kind === "modpack" && !props.newModpack;
   return (
     <View
       testID={`discover:${props.hit.slug}`}
@@ -56,9 +57,11 @@ export function DiscoverHitCard(props: {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Text style={{ fontSize: 14, fontWeight: 700, color: token("foreground"), numberOfLines: 1 }}>{props.hit.title}</Text>
           <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{`${formatDownloads(props.hit.downloads)} 次下载`}</Text>
-          {installed() && props.installedPack ? (
+          {props.installed ? (
             <Text testID={`discover-installed:${props.hit.slug}`} style={{ fontSize: 10, fontWeight: 600, color: token("primary") }}>
-              {`已安装 ${props.installedPack.versionNumber || props.installedPack.versionId}`}
+              {installedPack() && props.installedPack
+                ? `已安装 ${props.installedPack.versionNumber || props.installedPack.versionId}`
+                : "已安装"}
             </Text>
           ) : props.newModpack ? (
             <Text style={{ fontSize: 10, fontWeight: 600, color: token("primary") }}>新建实例</Text>

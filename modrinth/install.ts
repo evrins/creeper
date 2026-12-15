@@ -87,7 +87,11 @@ export async function updateUserMods(
   return result;
 }
 
-async function installWorld(instancePath: string, bytes: Uint8Array, project: string): Promise<{ path: string; count: number }> {
+async function installWorld(
+  instancePath: string,
+  bytes: Uint8Array,
+  project: string,
+): Promise<{ path: string; count: number; folder: string }> {
   const entries = readZip(bytes).filter((entry) => !entry.name.startsWith("__MACOSX/") && !entry.name.endsWith(".DS_Store"));
   const level = entries.find((entry) => entry.name === "level.dat") ?? entries.find((entry) => entry.name.endsWith("/level.dat"));
   if (!level) throw new Error("压缩包中没有 level.dat，无法作为世界安装");
@@ -102,7 +106,7 @@ async function installWorld(instancePath: string, bytes: Uint8Array, project: st
     await writeRelative(`${instancePath}/saves/${folder}`, rest, entry.data);
     count++;
   }
-  return { path: `${instancePath}/saves/${folder}`, count };
+  return { path: `${instancePath}/saves/${folder}`, count, folder };
 }
 
 const TARGETS: Record<Exclude<ContentKind, "modpack" | "world" | "datapack">, string> = {
@@ -124,14 +128,14 @@ export async function installProjectVersion(
     if (name !== "") {
       const directory = `${instancePath}/${TARGETS.mod}`;
       if ((await fs.exists(`${directory}/${name}`)) || (await fs.exists(`${directory}/${name}.disabled`))) {
-        return { count: 0, path: directory };
+        return { count: 0, path: directory, files: [`${TARGETS.mod}/${name}`] };
       }
     }
   }
   const bytes = await download(file);
   if (kind === "modpack") {
     const applied = await applyModpack(instancePath, parseModpack(bytes));
-    return { count: applied.count, path: instancePath };
+    return { count: applied.count, path: instancePath, files: applied.paths };
   }
   const name = entryName(file.filename);
   if (name === "") throw new Error(`版本 ${version.versionNumber} 的文件没有名称`);
@@ -141,12 +145,12 @@ export async function installProjectVersion(
       const directory = `${instancePath}/mods`;
       await fs.mkdir(directory, { recursive: true });
       await fs.writeFile(`${directory}/${name}`, bytes);
-      return { count: 1, path: directory };
+      return { count: 1, path: directory, files: [`mods/${name}`] };
     }
     const entries = readZip(bytes);
     if (entries.some((entry) => entry.name === "level.dat" || entry.name.endsWith("/level.dat"))) {
       const world = await installWorld(instancePath, bytes, options.folder || name.replace(/\.zip$/i, ""));
-      return { count: world.count, path: world.path };
+      return { count: world.count, path: world.path, files: [`saves/${world.folder}`] };
     }
     const world = options.world ?? "";
     if (world === "" || world.includes("/") || world === "." || world === "..") {
@@ -155,7 +159,7 @@ export async function installProjectVersion(
     const directory = `${instancePath}/saves/${world}/datapacks`;
     await fs.mkdir(directory, { recursive: true });
     await fs.writeFile(`${directory}/${name}`, bytes);
-    return { count: 1, path: directory };
+    return { count: 1, path: directory, files: [`saves/${world}/datapacks/${name}`] };
   }
   if (kind === "datapack") {
     if (!name.toLowerCase().endsWith(".zip")) throw new Error(`${name} 不是数据包 zip`);
@@ -166,12 +170,12 @@ export async function installProjectVersion(
     const directory = `${instancePath}/saves/${world}/datapacks`;
     await fs.mkdir(directory, { recursive: true });
     await fs.writeFile(`${directory}/${name}`, bytes);
-    return { count: 1, path: directory };
+    return { count: 1, path: directory, files: [`saves/${world}/datapacks/${name}`] };
   }
   const directory = `${instancePath}/${TARGETS[kind]}`;
   await fs.mkdir(directory, { recursive: true });
   await fs.writeFile(`${directory}/${name}`, bytes);
-  return { count: 1, path: directory };
+  return { count: 1, path: directory, files: [`${TARGETS[kind]}/${name}`] };
 }
 
 /** The instance's world folders, by save name, those with a `level.dat` only. */
