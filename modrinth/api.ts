@@ -161,11 +161,13 @@ export async function searchProjects(
   options: SearchOptions = {},
 ): Promise<ModrinthSearch> {
   const projectType = CONTENT_KINDS.find((entry) => entry.kind === kind)?.projectType ?? kind;
-  const facets = JSON.stringify(
+  const groups =
     kind === "world"
       ? [["project_type:mod", "project_type:datapack"], ["categories:worldgen"]]
-      : [[`project_type:${projectType}`]],
-  );
+      : [[`project_type:${projectType}`]];
+  const loader = kind === "mod" ? options.loader ?? null : null;
+  if (loader) groups.push([`categories:${loader}`]);
+  const facets = JSON.stringify(groups);
   const url =
     `${API}/search?query=${encodeURIComponent(query)}` +
     `&facets=${encodeURIComponent(facets)}&index=relevance&limit=${SEARCH_LIMIT}&offset=${options.offset ?? 0}`;

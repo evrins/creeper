@@ -3,6 +3,7 @@ import type { Instance } from "../minecraft";
 import {
   CONTENT_KINDS,
   listWorlds,
+  loaderOf,
   projectPageUrl,
   searchProjects,
   type ContentKind,
@@ -17,6 +18,7 @@ import { DiscoverTargetBar } from "./discover/target-bar";
 import { VersionPickerOverlay, type VersionChoice } from "./discover/version-picker";
 
 type SearchRequest = { kind: ContentKind; query: string; nonce: number };
+type SearchSource = { request: SearchRequest; loader: string | null };
 
 /** How close to the end of the list, in points, the next page starts loading. */
 const LOAD_MORE_DISTANCE = 300;
@@ -30,10 +32,6 @@ export function DiscoverPage(props: {
   onInstalled: (folder: string) => void;
 }) {
   const request = signal<SearchRequest>({ kind: "modpack", query: "", nonce: 0 });
-  const search = resource(
-    () => request(),
-    (source, info) => searchProjects(source.kind, source.query, { signal: info.signal }),
-  );
   const chosenInstance = signal(props.defaultIndex);
   const currentRoot = props.instances[props.defaultIndex]?.root;
   const chosenRoot = signal(currentRoot === undefined ? 0 : Math.max(0, props.roots.indexOf(currentRoot)));
@@ -65,6 +63,16 @@ export function DiscoverPage(props: {
     if (request().kind !== "modpack") creatingInstance.set(false);
   });
   const kind = computed(() => request().kind);
+  const searchLoader = computed(() => (kind() === "mod" ? loaderOf(target()?.loader ?? "") : null));
+  const searchSource = computed<SearchSource>(() => ({ request: request(), loader: searchLoader() }));
+  const search = resource(
+    () => searchSource(),
+    (source, info) =>
+      searchProjects(source.request.kind, source.request.query, {
+        loader: source.loader,
+        signal: info.signal,
+      }),
+  );
   const newModpack = computed(() => creatingInstance() && kind() === "modpack");
   const instanceRoot = computed(() => props.roots[chosenRoot()] ?? props.roots[0] ?? null);
   const draft = signal("");
@@ -77,17 +85,17 @@ export function DiscoverPage(props: {
   const chooser = signal<VersionChoice | null>(null);
   const hits = computed(() => search()?.hits ?? []);
   const loading = computed(() => search.state() === "unresolved" || search.state() === "pending");
-  const extra = signal<{ source: SearchRequest; hits: ModrinthHit[]; done: boolean } | null>(null);
+  const extra = signal<{ source: SearchSource; hits: ModrinthHit[]; done: boolean } | null>(null);
   const extraHits = computed(() => {
     const pages = extra();
-    return pages !== null && pages.source === request() ? pages.hits : [];
+    return pages !== null && pages.source === searchSource() ? pages.hits : [];
   });
   const morePending = signal(false);
   const moreError = signal<string | null>(null);
   const results = computed(() => [...hits(), ...extraHits()]);
   const allLoaded = computed(() => {
     const pages = extra();
-    return pages !== null && pages.source === request() && pages.done;
+    return pages !== null && pages.source === searchSource() && pages.done;
   });
   const canLoadMore = computed(() => {
     const data = search();
@@ -126,14 +134,17 @@ export function DiscoverPage(props: {
   }
 
   async function loadMore() {
-    const source = request();
+    const source = searchSource();
     if (!canLoadMore()) return;
     const offset = results().length;
     morePending.set(true);
     moreError.set(null);
     try {
-      const next = await searchProjects(source.kind, source.query, { offset });
-      if (request() !== source) return;
+      const next = await searchProjects(source.request.kind, source.request.query, {
+        offset,
+        loader: source.loader,
+      });
+      if (searchSource() !== source) return;
       const pages = extra();
       const previous = pages !== null && pages.source === source ? pages.hits : [];
       const combined = [...previous, ...next.hits];
@@ -143,7 +154,7 @@ export function DiscoverPage(props: {
         done: next.hits.length === 0 || hits().length + combined.length >= next.total,
       });
     } catch (failure) {
-      if (request() === source) moreError.set(message(failure));
+      if (searchSource() === source) moreError.set(message(failure));
     } finally {
       morePending.set(false);
     }

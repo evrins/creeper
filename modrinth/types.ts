@@ -72,6 +72,8 @@ export interface SearchOptions {
   signal?: AbortSignal;
   /** How many projects to skip: the pages already listed. */
   offset?: number;
+  /** The mod loader a mod search must match, as `loaderOf` names it; `null` does not filter. */
+  loader?: string | null;
 }
 
 /** An installable dependency: the version to write, and what comes with it. */
