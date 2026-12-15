@@ -1,0 +1,48 @@
+# Creeper
+
+一个用 [nsh](https://github.com/longbridge/nsh) 编写的 Minecraft Java 版启动器，界面基于 TSX，运行于系统原生宿主。
+
+## 功能
+
+- **实例管理**：自动发现并读取 SJMCL 的游戏实例（`sjmclcfg.json` 与版本 JSON），支持重命名、删除与多游戏目录。
+- **启动游戏**：根据版本 JSON 解析库与参数，离线 / Microsoft 账号登录，可配置堆内存与启动窗口参数，实时显示启动日志。
+- **模组管理**：列出实例内模组，支持启用 / 禁用、删除与安装，并显示模组名称、版本与图标。
+- **内容发现与安装**：从 Modrinth 和 CurseForge 搜索模组与整合包，选择版本后安装到实例或新建实例；整合包可后续更新，且保留玩家自己的世界与配置。
+- **整合包记录**：在实例内写入 `creeper-modpack.json`，记录来源、版本及该整合包管理的文件，以便后续升级只替换自己写入的内容。
+- **游玩时长**：启动时记录时长，并以 SJMCL 兼容的方式累加进实例的 `sjmclcfg.json`。
+
+## 运行与构建
+
+需要安装 `nsh` 及 Java（启动游戏时使用）。
+
+```sh
+# 开发运行（热重载）
+nsh dev
+
+# 类型检查
+nsh check
+
+# 无头测试
+nsh test
+
+# 打包
+nsh build
+nsh package
+```
+
+CurseForge 搜索需要 API Key：在项目根目录的 `.env` 中设置
+
+```sh
+CURSEFORGE_API_KEY=your-key
+```
+
+打包时该文件会作为资源一并打入。
+
+## 说明
+
+- 默认游戏目录为 macOS 下 SJMCL 的数据目录：`~/Library/Application Support/SJMCL/minecraft`（其中的 `versions` 为实例目录）。可在设置中添加其他游戏目录。
+- 本项目处于早期阶段（`0.1.0`），仅针对 macOS 路径与宿主做了适配。
+
+## 致谢
+
+感谢 [SJMCL](https://github.com/UNIkeEN/SJMCL)（SJMC Launcher）项目。Creeper 借鉴了它的实例布局与配置格式（`sjmclcfg.json`）、启动窗口与 JVM 参数，以及游玩时长的记录方式，从而能够直接复用已有的 SJMCL 实例与游戏库。
