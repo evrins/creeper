@@ -1,9 +1,9 @@
-import { computed, signal, Text, token, View, type ScrollRef } from "nsh";
+import { computed, effect, signal, Text, token, View, type ScrollRef } from "nsh";
 import { Input } from "nsh/base";
 import { accountKey, type Account } from "../accounts";
 import { formatMemoryMb, formatPlayTime, type Instance, type LaunchWindow } from "../minecraft";
-import { buttonShadow, corner, monoFont, panelShadow } from "../skin";
-import { Badge, CreeperFace, Dot, InfoRow, LogConsole, StatusPill, type Status } from "../ui";
+import { corner, monoFont } from "../skin";
+import { ActionButton, Badge, Card, CreeperFace, Dot, InfoRow, LogConsole, StatusPill, type Status } from "../ui";
 
 export function MainContent(props: {
   instance: Instance;
@@ -34,6 +34,12 @@ export function MainContent(props: {
   const renameDraft = signal("");
   const renameProblem = signal<string | null>(null);
   const renameSaving = signal(false);
+
+  effect(() => {
+    void game().path;
+    renaming.set(false);
+    renameProblem.set(null);
+  });
 
   function beginRename() {
     if (!props.canDelete) return;
@@ -80,19 +86,7 @@ export function MainContent(props: {
       </View>
 
       <View style={{ flexDirection: "row", gap: 14, alignItems: "stretch" }}>
-        <View
-          style={{
-            flex: 2.1,
-            minWidth: 380,
-            borderRadius: corner(16),
-            borderWidth: 1,
-            borderColor: token("border"),
-            backgroundColor: token("card"),
-            boxShadow: panelShadow(),
-            padding: 20,
-            gap: 14,
-          }}
-        >
+        <Card style={{ flex: 2.1, minWidth: 380, padding: 20, gap: 14 }}>
           <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
             <View style={{ gap: 3, flex: 1 }}>
               <Text style={{ fontSize: 15, fontWeight: 700, color: token("foreground") }}>账号启动</Text>
@@ -152,50 +146,31 @@ export function MainContent(props: {
           </View>
 
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <View
+            <ActionButton
               testID="launch"
-              role="button"
-              accessibilityLabel={running() ? "游戏运行中" : "启动游戏"}
-              accessibilityState={{ disabled: !props.canLaunch || running() }}
-              onPress={() => {
-                if (!running()) props.onLaunch();
-              }}
+              label={running() ? "游戏运行中" : props.status === "starting" ? "正在启动…" : "启动游戏"}
+              variant={running() ? "secondary" : "primary"}
+              disabled={!props.canLaunch || running()}
+              onPress={props.onLaunch}
               style={{
                 flex: 1,
                 height: 44,
                 borderRadius: corner(10),
-                alignItems: "center",
-                justifyContent: "center",
+                borderWidth: 0,
                 backgroundColor: running() ? token("muted") : token("primary"),
-                boxShadow: running() ? undefined : buttonShadow(),
                 opacity: props.canLaunch || running() ? 1 : 0.45,
               }}
-              hoverStyle={running() ? undefined : { backgroundColor: token("ring") }}
-            >
-              <Text style={{ fontSize: 14, fontWeight: 700, color: running() ? token("muted-foreground") : token("primary-foreground") }}>
-                {running() ? "游戏运行中" : props.status === "starting" ? "正在启动…" : "启动游戏"}
-              </Text>
-            </View>
+              textStyle={{ fontSize: 14, fontWeight: 700 }}
+            />
             {running() ? (
-              <View
+              <ActionButton
                 testID="stop"
-                role="button"
+                label="结束"
                 accessibilityLabel="结束游戏"
                 onPress={props.onStop}
-                style={{
-                  height: 44,
-                  paddingHorizontal: 16,
-                  borderRadius: corner(10),
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderWidth: 1,
-                  borderColor: token("border"),
-                  backgroundColor: token("background"),
-                }}
-                hoverStyle={{ backgroundColor: token("muted") }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: 600, color: token("foreground") }}>结束</Text>
-              </View>
+                style={{ height: 44, paddingHorizontal: 16, borderRadius: corner(10) }}
+                textStyle={{ fontSize: 12 }}
+              />
             ) : null}
           </View>
 
@@ -205,21 +180,9 @@ export function MainContent(props: {
           {failed() ? (
             <Text style={{ fontSize: 11, color: token("destructive") }}>启动失败，详情见下方日志。</Text>
           ) : null}
-        </View>
+        </Card>
 
-        <View
-          style={{
-            flex: 1,
-            minWidth: 250,
-            borderRadius: corner(16),
-            borderWidth: 1,
-            borderColor: token("border"),
-            backgroundColor: token("card"),
-            boxShadow: panelShadow(),
-            padding: 20,
-            gap: 12,
-          }}
-        >
+        <Card style={{ flex: 1, minWidth: 250, padding: 20, gap: 12 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <Text style={{ fontSize: 13, fontWeight: 700, color: token("foreground") }}>实例</Text>
             {renaming() ? null : (
@@ -268,47 +231,22 @@ export function MainContent(props: {
                 <Text style={{ fontSize: 10, color: token("muted-foreground") }}>同时修改实例文件夹与启动器记录。</Text>
               )}
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <View
+                <ActionButton
                   testID="rename-save"
-                  role="button"
+                  label={renameSaving() ? "正在重命名…" : "保存"}
                   accessibilityLabel="保存实例名称"
-                  accessibilityState={{ disabled: renameSaving() }}
+                  variant="primary"
+                  disabled={renameSaving()}
                   onPress={() => void saveRename()}
-                  hoverStyle={renameSaving() ? undefined : { backgroundColor: token("ring") }}
-                  style={{
-                    flex: 1,
-                    height: 34,
-                    borderRadius: corner(9),
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: token("primary"),
-                    boxShadow: buttonShadow(),
-                    opacity: renameSaving() ? 0.55 : 1,
-                  }}
-                >
-                  <Text style={{ fontSize: 11, fontWeight: 700, color: token("primary-foreground") }}>
-                    {renameSaving() ? "正在重命名…" : "保存"}
-                  </Text>
-                </View>
-                <View
+                  style={{ flex: 1 }}
+                />
+                <ActionButton
                   testID="rename-cancel"
-                  role="button"
+                  label="取消"
                   accessibilityLabel="取消重命名"
                   onPress={cancelRename}
-                  hoverStyle={{ backgroundColor: token("muted") }}
-                  style={{
-                    height: 34,
-                    paddingHorizontal: 12,
-                    borderRadius: corner(9),
-                    alignItems: "center",
-                    justifyContent: "center",
-                    borderWidth: 1,
-                    borderColor: token("border"),
-                    backgroundColor: token("background"),
-                  }}
-                >
-                  <Text style={{ fontSize: 11, color: token("foreground") }}>取消</Text>
-                </View>
+                  style={{ paddingHorizontal: 12 }}
+                />
               </View>
             </View>
           ) : null}
@@ -351,36 +289,20 @@ export function MainContent(props: {
           >
             <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>打开目录</Text>
           </View>
-          <View
+          <ActionButton
             testID="delete-instance"
-            role="button"
+            label={props.deleting ? "正在删除…" : "删除实例"}
             accessibilityLabel={`删除实例 ${game().name}`}
-            accessibilityState={{ disabled: !props.canDelete }}
-            onPress={() => {
-              if (props.canDelete) props.onDelete();
-            }}
-            hoverStyle={props.canDelete ? { backgroundColor: token("muted") } : undefined}
-            style={{
-              height: 34,
-              borderRadius: corner(9),
-              alignItems: "center",
-              justifyContent: "center",
-              borderWidth: 1,
-              borderColor: token("border"),
-              backgroundColor: token("background"),
-              opacity: props.canDelete ? 1 : 0.45,
-            }}
-          >
-            <Text style={{ fontSize: 11, fontWeight: 600, color: token("destructive") }}>
-              {props.deleting ? "正在删除…" : "删除实例"}
-            </Text>
-          </View>
+            variant="danger"
+            disabled={!props.canDelete}
+            onPress={props.onDelete}
+          />
           <View style={{ height: 1, backgroundColor: token("border") }} />
           <Text style={{ fontSize: 10, color: token("muted-foreground") }}>复用目录</Text>
           <Text style={{ fontSize: 10, fontFamily: monoFont(), lineHeight: 16, color: token("muted-foreground") }}>
             versions/{game().folder}
           </Text>
-        </View>
+        </Card>
       </View>
 
       <LogConsole lines={props.logs} onClear={props.onClear} ref={props.onLogRef} />

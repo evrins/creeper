@@ -1,7 +1,8 @@
-import { Scroll, Text, token, View } from "nsh";
+import { Scroll, View } from "nsh";
 import type { Account } from "../accounts";
 import type { LaunchWindow } from "../minecraft";
-import { corner, type Skin } from "../skin";
+import type { Skin } from "../skin";
+import { PageHeader } from "../ui";
 import { AccountsCard } from "./settings/accounts-card";
 import { DirectoriesCard } from "./settings/directories-card";
 import { MemoryCard } from "./settings/memory-card";
@@ -38,31 +39,12 @@ export function SettingsPage(props: {
 }) {
   return (
     <View style={{ flex: 1, paddingHorizontal: 30, paddingVertical: 26, gap: 18 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-        <View
-          testID="settings-back"
-          role="button"
-          accessibilityLabel="返回实例"
-          onPress={props.onBack}
-          hoverStyle={{ backgroundColor: token("muted") }}
-          style={{
-            width: 38,
-            height: 38,
-            borderRadius: corner(10),
-            alignItems: "center",
-            justifyContent: "center",
-            borderWidth: 1,
-            borderColor: token("border"),
-            backgroundColor: token("background"),
-          }}
-        >
-          <Text style={{ fontSize: 16, fontWeight: 600, color: token("foreground") }}>←</Text>
-        </View>
-        <View style={{ gap: 3 }}>
-          <Text style={{ fontSize: 25, fontWeight: 700, color: token("foreground") }}>设置</Text>
-          <Text style={{ fontSize: 11, color: token("muted-foreground") }}>全局设置，对所有实例生效。</Text>
-        </View>
-      </View>
+      <PageHeader
+        backTestID="settings-back"
+        onBack={props.onBack}
+        title="设置"
+        subtitle="全局设置，对所有实例生效。"
+      />
 
       <Scroll testID="settings-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 14 }}>
         <SkinCard skin={props.skin} onSkin={props.onSkin} />

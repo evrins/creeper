@@ -9,7 +9,6 @@ import {
   token,
   View,
   type PickedFile,
-  type Signal,
 } from "nsh";
 import { AlertDialog, Input, type AlertDialogResult } from "nsh/base";
 import {
@@ -27,21 +26,22 @@ import {
   type ModrinthVersion,
 } from "../modrinth";
 import { projectVersionsFor, updateModpackFor } from "../sources";
-import { buttonShadow, corner, monoFont, panelShadow } from "../skin";
-import { Badge, CreeperFace, message } from "../ui";
+import { corner } from "../skin";
+import { ActionButton, CreeperFace, EmptyState, message, PageHeader } from "../ui";
 import { ModGroup } from "./mods/mod-list";
 
 export function ModsPage(props: {
   instance: Instance;
-  notice: Signal<string | null>;
-  problem: Signal<string | null>;
   onBack: () => void;
   onChanged: () => void;
 }) {
-  const mods = resource(async () => listMods(props.instance.path));
+  const mods = resource(
+    () => props.instance.path,
+    (path) => listMods(path),
+  );
   const pending = signal<string | null>(null);
-  const problem = props.problem;
-  const notice = props.notice;
+  const problem = signal<string | null>(null);
+  const notice = signal<string | null>(null);
   const list = computed(() => mods() ?? []);
   const enabledCount = computed(() => list().filter((entry) => entry.enabled).length);
   const loading = computed(() => mods.state() === "unresolved" || mods.state() === "pending");
@@ -205,7 +205,7 @@ export function ModsPage(props: {
 
   async function updateUser() {
     if (pending() !== null) return;
-    const entries = userMods();
+    const entries = allUserMods();
     if (entries.length === 0) return;
     let answer: AlertDialogResult;
     try {
@@ -288,79 +288,72 @@ export function ModsPage(props: {
 
   return (
     <View style={{ flex: 1, paddingHorizontal: 30, paddingVertical: 26, gap: 16 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-        <View
-          testID="mods-back"
-          role="button"
-          accessibilityLabel="返回实例"
-          onPress={props.onBack}
-          hoverStyle={{ backgroundColor: token("muted") }}
-          style={{
-            width: 38,
-            height: 38,
-            borderRadius: corner(10),
-            alignItems: "center",
-            justifyContent: "center",
-            borderWidth: 1,
-            borderColor: token("border"),
-            backgroundColor: token("background"),
-          }}
-        >
-          <Text style={{ fontSize: 16, fontWeight: 600, color: token("foreground") }}>←</Text>
-        </View>
-        <CreeperFace size={40} />
-        <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <Text style={{ fontSize: 25, fontWeight: 700, color: token("foreground") }}>模组</Text>
-            <Badge>{`${enabledCount()} / ${list().length} 已启用`}</Badge>
-          </View>
-          <Text style={{ fontSize: 11, fontFamily: monoFont(), color: token("muted-foreground"), numberOfLines: 1 }}>
-            {`${props.instance.name} · ${props.instance.path}/mods`}
-          </Text>
-        </View>
-        <View
-          testID="mods-add"
-          role="button"
-          accessibilityLabel="添加模组"
-          onPress={() => void add()}
-          hoverStyle={pending() === null ? { backgroundColor: token("ring") } : undefined}
-          style={{
-            height: 38,
-            paddingHorizontal: 16,
-            borderRadius: corner(9),
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: token("primary"),
-            boxShadow: buttonShadow(),
-            opacity: pending() === null ? 1 : 0.55,
-          }}
-        >
-          <Text style={{ fontSize: 12, fontWeight: 700, color: token("primary-foreground") }}>
-            {pending() === "add" ? "正在导入…" : "添加模组"}
-          </Text>
-        </View>
-      </View>
+      <PageHeader
+        backTestID="mods-back"
+        onBack={props.onBack}
+        icon={<CreeperFace size={40} />}
+        title="模组"
+        badge={`${enabledCount()} / ${list().length} 已启用`}
+        subtitle={`${props.instance.name} · ${props.instance.path}/mods`}
+        subtitleMono
+        right={
+          <ActionButton
+            testID="mods-add"
+            label={pending() === "add" ? "正在导入…" : "添加模组"}
+            accessibilityLabel="添加模组"
+            variant="primary"
+            disabled={pending() !== null}
+            onPress={() => void add()}
+            style={{ height: 38, paddingHorizontal: 16 }}
+            textStyle={{ fontSize: 12 }}
+          />
+        }
+      />
 
       {list().length > 0 ? (
-        <Input
-          testID="mods-search"
-          accessibilityLabel="搜索模组"
-          value={query()}
-          placeholder="搜索模组名称、文件名或版本"
-          autoCapitalize="none"
-          autoCorrect={false}
-          onChange={(event) => query.set(event.value)}
-          style={{
-            height: 36,
-            paddingHorizontal: 13,
-            fontSize: 12,
-            borderRadius: corner(10),
-            borderWidth: 1,
-            borderColor: token("input"),
-            backgroundColor: token("background"),
-            color: token("foreground"),
-          }}
-        />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Input
+            testID="mods-search"
+            accessibilityLabel="搜索模组"
+            value={query()}
+            placeholder="搜索模组名称、文件名或版本"
+            autoCapitalize="none"
+            autoCorrect={false}
+            onChange={(event) => query.set(event.value)}
+            style={{
+              flex: 1,
+              height: 36,
+              paddingHorizontal: 13,
+              fontSize: 12,
+              borderRadius: corner(10),
+              borderWidth: 1,
+              borderColor: token("input"),
+              backgroundColor: token("background"),
+              color: token("foreground"),
+            }}
+          />
+          {query() !== "" ? (
+            <View
+              testID="mods-search-clear"
+              role="button"
+              accessibilityLabel="清空搜索"
+              onPress={() => query.set("")}
+              hoverStyle={{ backgroundColor: token("muted") }}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: corner(10),
+                alignItems: "center",
+                justifyContent: "center",
+                borderWidth: 1,
+                borderColor: token("border"),
+                backgroundColor: token("background"),
+              }}
+            >
+              <Text style={{ fontSize: 14, color: token("muted-foreground") }}>×</Text>
+            </View>
+          ) : null}
+        </View>
       ) : null}
 
       {problem() ? (
@@ -379,40 +372,16 @@ export function ModsPage(props: {
         {loading() ? (
           <Text style={{ paddingVertical: 12, fontSize: 12, color: token("muted-foreground") }}>正在读取模组…</Text>
         ) : list().length === 0 ? (
-          <View
-            style={{
-              alignItems: "center",
-              gap: 8,
-              padding: 36,
-              borderRadius: corner(16),
-              borderWidth: 1,
-              borderColor: token("border"),
-              backgroundColor: token("card"),
-              boxShadow: panelShadow(),
-            }}
-          >
-            <CreeperFace size={34} />
-            <Text style={{ fontSize: 14, fontWeight: 600, color: token("foreground") }}>此实例还没有模组</Text>
-            <Text style={{ fontSize: 11, color: token("muted-foreground") }}>点击右上角“添加模组”导入 .jar 文件。</Text>
-          </View>
+          <EmptyState
+            title="此实例还没有模组"
+            description="点击右上角“添加模组”导入 .jar 文件。"
+          />
         ) : noMatches() ? (
-          <View
+          <EmptyState
             testID="mods-no-matches"
-            style={{
-              alignItems: "center",
-              gap: 8,
-              padding: 36,
-              borderRadius: corner(16),
-              borderWidth: 1,
-              borderColor: token("border"),
-              backgroundColor: token("card"),
-              boxShadow: panelShadow(),
-            }}
-          >
-            <CreeperFace size={34} />
-            <Text style={{ fontSize: 14, fontWeight: 600, color: token("foreground") }}>没有匹配的模组</Text>
-            <Text style={{ fontSize: 11, color: token("muted-foreground") }}>{`没有名称、文件名或版本包含“${query().trim()}”的模组。`}</Text>
-          </View>
+            title="没有匹配的模组"
+            description={`没有名称、文件名或版本包含“${query().trim()}”的模组。`}
+          />
         ) : (
           <>
             {!searching() || packMods().length > 0 ? (

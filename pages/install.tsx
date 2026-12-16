@@ -2,8 +2,8 @@ import { computed, effect, resource, Scroll, signal, Text, token, View } from "n
 import { Input } from "nsh/base";
 import { fetchVersionManifest, installGame, type MinecraftVersion } from "../install";
 import { instanceNameProblem } from "../minecraft";
-import { buttonShadow, corner, monoFont } from "../skin";
-import { Badge, message } from "../ui";
+import { corner, monoFont } from "../skin";
+import { ActionButton, FeedbackLine, message, PageHeader } from "../ui";
 
 const VERSION_TYPE_LABEL: Record<string, string> = {
   release: "正式版",
@@ -104,36 +104,13 @@ export function InstallPage(props: {
 
   return (
     <View testID="install-page" style={{ flex: 1, paddingHorizontal: 30, paddingVertical: 26, gap: 14 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-        <View
-          testID="install-back"
-          role="button"
-          accessibilityLabel="返回实例"
-          onPress={props.onBack}
-          hoverStyle={{ backgroundColor: token("muted") }}
-          style={{
-            width: 38,
-            height: 38,
-            borderRadius: corner(10),
-            alignItems: "center",
-            justifyContent: "center",
-            borderWidth: 1,
-            borderColor: token("border"),
-            backgroundColor: token("background"),
-          }}
-        >
-          <Text style={{ fontSize: 16, fontWeight: 600, color: token("foreground") }}>←</Text>
-        </View>
-        <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <Text style={{ fontSize: 25, fontWeight: 700, color: token("foreground") }}>安装游戏实例</Text>
-            <Badge>Mojang</Badge>
-          </View>
-          <Text style={{ fontSize: 11, color: token("muted-foreground"), numberOfLines: 1 }}>
-            下载原版客户端、库和资源；已有的库与资源不会重复下载。
-          </Text>
-        </View>
-      </View>
+      <PageHeader
+        backTestID="install-back"
+        onBack={props.onBack}
+        title="安装游戏实例"
+        badge="Mojang"
+        subtitle="下载原版客户端、库和资源；已有的库与资源不会重复下载。"
+      />
 
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>安装到</Text>
@@ -191,41 +168,27 @@ export function InstallPage(props: {
             color: token("foreground"),
           }}
         />
-        <View
+        <ActionButton
           testID="install-start"
-          role="button"
+          label={pending() ? "正在安装…" : "安装"}
           accessibilityLabel="开始安装"
-          accessibilityState={{ disabled: pending() || version() === null }}
+          variant="primary"
+          disabled={pending() || version() === null}
           onPress={() => void start()}
-          hoverStyle={pending() ? undefined : { backgroundColor: token("ring") }}
-          style={{
-            height: 40,
-            paddingHorizontal: 20,
-            borderRadius: corner(10),
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: token("primary"),
-            boxShadow: buttonShadow(),
-            opacity: pending() || version() === null ? 0.45 : 1,
-          }}
-        >
-          <Text style={{ fontSize: 12, fontWeight: 700, color: token("primary-foreground") }}>
-            {pending() ? "正在安装…" : "安装"}
-          </Text>
-        </View>
+          style={{ height: 40, paddingHorizontal: 20, borderRadius: corner(10) }}
+          textStyle={{ fontSize: 12 }}
+        />
       </View>
 
-      {problem() ? (
-        <Text testID="install-error" style={{ fontSize: 11, color: token("destructive") }}>{problem()}</Text>
-      ) : notice() ? (
-        <Text testID="install-notice" style={{ fontSize: 11, color: token("primary") }}>{notice()}</Text>
-      ) : phase() ? (
-        <Text testID="install-progress" style={{ fontSize: 10, color: token("muted-foreground") }}>{phase()}</Text>
-      ) : (
-        <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
-          版本和客户端来自 Mojang；实例创建在所选目录的 versions/ 下。
-        </Text>
-      )}
+      <FeedbackLine
+        problem={problem()}
+        notice={notice()}
+        phase={phase()}
+        errorTestID="install-error"
+        noticeTestID="install-notice"
+        progressTestID="install-progress"
+        hint="版本和客户端来自 Mojang；实例创建在所选目录的 versions/ 下。"
+      />
 
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>Minecraft 版本</Text>
@@ -255,9 +218,17 @@ export function InstallPage(props: {
       {loading() ? (
         <Text style={{ fontSize: 12, color: token("muted-foreground") }}>正在获取 Mojang 版本列表…</Text>
       ) : manifest.error() ? (
-        <Text testID="install-manifest-error" style={{ fontSize: 12, color: token("destructive") }}>
-          {message(manifest.error())}
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Text testID="install-manifest-error" style={{ flex: 1, fontSize: 12, color: token("destructive") }}>
+            {message(manifest.error())}
+          </Text>
+          <ActionButton
+            testID="install-manifest-retry"
+            label="重试"
+            onPress={() => manifest.refetch()}
+            style={{ height: 30, paddingHorizontal: 12 }}
+          />
+        </View>
       ) : versions().length === 0 ? (
         <Text style={{ fontSize: 12, color: token("muted-foreground") }}>Mojang 没有列出可安装的版本。</Text>
       ) : (

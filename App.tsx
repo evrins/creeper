@@ -44,9 +44,9 @@ import { InstallPage } from "./pages/install";
 import { MainContent } from "./pages/launch";
 import { ModsPage } from "./pages/mods";
 import { SettingsPage, type MicrosoftLogin } from "./pages/settings";
-import { Sidebar } from "./sidebar";
-import { activeSkin, applySkin, buttonShadow, corner, screenTexture, type Skin } from "./skin";
-import { CreeperFace, GrassBlockBackground, message, type Status } from "./ui";
+import { Sidebar, type Page } from "./sidebar";
+import { activeSkin, applySkin, screenTexture, type Skin } from "./skin";
+import { ActionButton, CreeperFace, GrassBlockBackground, message, type Status } from "./ui";
 
 interface InstanceRun {
   status: Status;
@@ -61,12 +61,7 @@ function App() {
   const chosenAccountKey = signal<string | null>(null);
   const microsoftLogin = signal<MicrosoftLogin | null>(null);
   const runs = signal<Record<string, InstanceRun>>({});
-  const settingsOpen = signal(false);
-  const modsOpen = signal(false);
-  const modsNotice = signal<string | null>(null);
-  const modsProblem = signal<string | null>(null);
-  const discoverOpen = signal(false);
-  const installOpen = signal(false);
+  const page = signal<Page>("launch");
   const deleting = signal<string | null>(null);
   const pendingSelectFolder = signal<string | null>(null);
   const chosenMemory = signal<number | null>(null);
@@ -120,6 +115,16 @@ function App() {
 
   const children = new Map<string, ChildProcess>();
   let logScroll: ScrollRef | undefined;
+  let scrollQueued = false;
+
+  function scrollLogsToEnd() {
+    if (scrollQueued) return;
+    scrollQueued = true;
+    setTimeout(() => {
+      scrollQueued = false;
+      logScroll?.scrollToEnd({ animated: false });
+    }, 0);
+  }
 
   function busyOf(game: Instance): boolean {
     const state = runs()[game.path]?.status;
@@ -136,7 +141,7 @@ function App() {
 
   function push(path: string, line: string) {
     updateRun(path, (previous) => ({ ...previous, logs: [...previous.logs, line].slice(-500) }));
-    if (instance()?.path === path) setTimeout(() => logScroll?.scrollToEnd({ animated: false }), 0);
+    if (instance()?.path === path) scrollLogsToEnd();
   }
 
   effect(() => {
@@ -154,7 +159,7 @@ function App() {
 
   let discoverWasOpen = false;
   effect(() => {
-    const open = discoverOpen();
+    const open = page() === "discover";
     // Leaving the page: its installs changed the instance's mod count.
     if (discoverWasOpen && !open) boot.refetch();
     discoverWasOpen = open;
@@ -172,11 +177,7 @@ function App() {
   // Switching instances shows that instance's own log, scrolled to its end.
   effect(() => {
     if (!instance()) return;
-    setTimeout(() => logScroll?.scrollToEnd({ animated: false }), 0);
-  });
-
-  effect(() => {
-    if (settingsOpen()) installOpen.set(false);
+    scrollLogsToEnd();
   });
 
   effect(() => {
@@ -304,10 +305,7 @@ function App() {
 
   function select(index: number) {
     selected.set(index);
-    settingsOpen.set(false);
-    modsOpen.set(false);
-    discoverOpen.set(false);
-    installOpen.set(false);
+    page.set("launch");
   }
 
   function stop() {
@@ -462,42 +460,28 @@ function App() {
     >
       {activeSkin() === "jolicraft" ? <GrassBlockBackground /> : null}
       <Sidebar
-        installOpen={installOpen()}
-        onInstall={() => {
-          settingsOpen.set(false);
-          installOpen.set(true);
-        }}
+        page={page()}
+        onInstall={() => page.set("install")}
         instances={instances()}
         selected={selected()}
         onSelect={select}
         loading={loading()}
         error={error()}
-        settingsOpen={settingsOpen()}
-        discoverOpen={discoverOpen()}
-        onSettings={() => {
-          modsOpen.set(false);
-          discoverOpen.set(false);
-          settingsOpen.set(true);
-        }}
-        onDiscover={() => {
-          settingsOpen.set(false);
-          modsOpen.set(false);
-          installOpen.set(false);
-          discoverOpen.set(true);
-        }}
+        onSettings={() => page.set("settings")}
+        onDiscover={() => page.set("discover")}
       />
       <View style={{ flex: 1, minWidth: 0, position: "relative", zIndex: 1 }}>
-        {installOpen() ? (
+        {page() === "install" ? (
           <InstallPage
             roots={gameDirs()}
             defaultRoot={Math.max(0, gameDirs().indexOf(instance()?.root ?? ""))}
-            onBack={() => installOpen.set(false)}
+            onBack={() => page.set("launch")}
             onInstalled={(folder) => {
               pendingSelectFolder.set(folder);
               boot.refetch();
             }}
           />
-        ) : settingsOpen() ? (
+        ) : page() === "settings" ? (
           <SettingsPage
             accounts={accounts()}
             accountKey={selectedAccountKey()}
@@ -521,29 +505,23 @@ function App() {
             onWindow={setWindow}
             skin={activeSkin()}
             onSkin={setSkin}
-            onBack={() => settingsOpen.set(false)}
+            onBack={() => page.set("launch")}
           />
-        ) : discoverOpen() ? (
+        ) : page() === "discover" ? (
           <DiscoverPage
             instances={instances()}
             roots={gameDirs()}
             defaultIndex={selected()}
-            onBack={() => discoverOpen.set(false)}
+            onBack={() => page.set("launch")}
             onInstalled={(folder) => {
               pendingSelectFolder.set(folder);
               boot.refetch();
             }}
           />
-        ) : instance() && modsOpen() ? (
+        ) : instance() && page() === "mods" ? (
           <ModsPage
             instance={instance()!}
-            notice={modsNotice}
-            problem={modsProblem}
-            onBack={() => {
-              modsNotice.set(null);
-              modsProblem.set(null);
-              modsOpen.set(false);
-            }}
+            onBack={() => page.set("launch")}
             onChanged={() => boot.refetch()}
           />
         ) : instance() ? (
@@ -552,16 +530,8 @@ function App() {
             accounts={accounts()}
             accountKey={selectedAccountKey()}
             onAccount={selectAccount}
-            onManageAccounts={() => {
-              modsOpen.set(false);
-              settingsOpen.set(true);
-            }}
-            onManageMods={() => {
-              discoverOpen.set(false);
-              modsNotice.set(null);
-              modsProblem.set(null);
-              modsOpen.set(true);
-            }}
+            onManageAccounts={() => page.set("settings")}
+            onManageMods={() => page.set("mods")}
             onOpenDirectory={() => void openInstanceDirectory(instance()!)}
             memoryMb={memory()}
             window={window()}
@@ -587,24 +557,14 @@ function App() {
               {error() ? "读取实例失败" : loading() ? "正在读取游戏实例…" : "没有可用的实例"}
             </Text>
             <Text style={{ fontSize: 12, color: token("muted-foreground") }}>{error() ?? `${DEFAULT_GAME_ROOT}/versions`}</Text>
-            <View
+            <ActionButton
               testID="install-empty"
-              role="button"
-              accessibilityLabel="安装游戏实例"
-              onPress={() => installOpen.set(true)}
-              hoverStyle={{ backgroundColor: token("ring") }}
-              style={{
-                height: 38,
-                paddingHorizontal: 18,
-                borderRadius: corner(9),
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: token("primary"),
-                boxShadow: buttonShadow(),
-              }}
-            >
-              <Text style={{ fontSize: 12, fontWeight: 700, color: token("primary-foreground") }}>安装游戏实例</Text>
-            </View>
+              label="安装游戏实例"
+              variant="primary"
+              onPress={() => page.set("install")}
+              style={{ height: 38, paddingHorizontal: 18 }}
+              textStyle={{ fontSize: 12 }}
+            />
           </View>
         )}
       </View>

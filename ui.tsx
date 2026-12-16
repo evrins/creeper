@@ -1,5 +1,20 @@
-import { Clipboard, colorScheme, computed, Image, Scroll, signal, Text, token, View, type ScrollRef } from "nsh";
-import { corner, monoFont, panelShadow } from "./skin";
+import {
+  cleanup,
+  Clipboard,
+  colorScheme,
+  computed,
+  Image,
+  Scroll,
+  signal,
+  Text,
+  token,
+  View,
+  type JSX,
+  type ScrollRef,
+  type StyleProp,
+  type ViewStyle,
+} from "nsh";
+import { buttonShadow, corner, monoFont, panelShadow } from "./skin";
 import grassBlock from "./textures/grass-block.png";
 
 export type Status = "idle" | "starting" | "running" | "exited" | "failed";
@@ -23,14 +38,14 @@ const GRASS_TILE = 64;
 
 /** A Jolicraft background tiled with grass_block blocks, resizing with the window. */
 export function GrassBlockBackground() {
-  const grid = signal({ columns: 24, rows: 16 });
+  const grid = signal({ columns: 19, rows: 13 });
   return (
     <View
       testID="grass-background"
       style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, overflow: "hidden" }}
       onLayout={(event) => {
-        const columns = Math.ceil(event.bounds.size.width / GRASS_TILE);
-        const rows = Math.ceil(event.bounds.size.height / GRASS_TILE);
+        const columns = Math.max(1, Math.ceil(event.bounds.size.width / GRASS_TILE));
+        const rows = Math.max(1, Math.ceil(event.bounds.size.height / GRASS_TILE));
         const current = grid();
         if (current.columns !== columns || current.rows !== rows) grid.set({ columns, rows });
       }}
@@ -106,7 +121,194 @@ export function Dot(props: { color: string }) {
   return <View style={{ width: 7, height: 7, borderRadius: corner(4), backgroundColor: props.color }} />;
 }
 
+export function Card(props: { testID?: string; style?: StyleProp<ViewStyle>; children?: JSX.Element }) {
+  return (
+    <View
+      testID={props.testID}
+      style={[
+        {
+          borderRadius: corner(16),
+          borderWidth: 1,
+          borderColor: token("border"),
+          backgroundColor: token("card"),
+          boxShadow: panelShadow(),
+        },
+        props.style,
+      ]}
+    >
+      {props.children}
+    </View>
+  );
+}
 
+export function ActionButton(props: {
+  testID?: string;
+  label: string;
+  accessibilityLabel?: string;
+  variant?: "primary" | "secondary" | "danger";
+  disabled?: boolean;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+  textStyle?: { fontSize?: number; fontWeight?: 600 | 700 };
+}) {
+  const variant = props.variant ?? "secondary";
+  const disabled = props.disabled ?? false;
+  const primary = variant === "primary";
+  return (
+    <View
+      testID={props.testID}
+      role="button"
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
+      accessibilityState={props.disabled !== undefined ? { disabled } : undefined}
+      onPress={() => {
+        if (!disabled) props.onPress();
+      }}
+      hoverStyle={disabled ? undefined : { backgroundColor: primary ? token("ring") : token("muted") }}
+      style={[
+        {
+          height: 34,
+          paddingHorizontal: 14,
+          borderRadius: corner(9),
+          alignItems: "center",
+          justifyContent: "center",
+          borderWidth: primary ? 0 : 1,
+          borderColor: token("border"),
+          backgroundColor: primary ? token("primary") : token("background"),
+          boxShadow: primary ? buttonShadow() : undefined,
+          opacity: disabled ? 0.45 : 1,
+        },
+        props.style,
+      ]}
+    >
+      <Text
+        style={{
+          fontSize: props.textStyle?.fontSize ?? 11,
+          fontWeight: props.textStyle?.fontWeight ?? (primary ? 700 : 600),
+          color: primary
+            ? token("primary-foreground")
+            : variant === "danger"
+              ? token("destructive")
+              : token("foreground"),
+        }}
+      >
+        {props.label}
+      </Text>
+    </View>
+  );
+}
+
+export function BackButton(props: { testID: string; accessibilityLabel?: string; onPress: () => void }) {
+  return (
+    <View
+      testID={props.testID}
+      role="button"
+      accessibilityLabel={props.accessibilityLabel ?? "返回实例"}
+      onPress={props.onPress}
+      hoverStyle={{ backgroundColor: token("muted") }}
+      style={{
+        width: 38,
+        height: 38,
+        borderRadius: corner(10),
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: 1,
+        borderColor: token("border"),
+        backgroundColor: token("background"),
+      }}
+    >
+      <Text style={{ fontSize: 16, fontWeight: 600, color: token("foreground") }}>←</Text>
+    </View>
+  );
+}
+
+export function PageHeader(props: {
+  backTestID: string;
+  onBack: () => void;
+  title: string;
+  subtitle: string;
+  subtitleMono?: boolean;
+  badge?: string;
+  icon?: JSX.Element;
+  right?: JSX.Element;
+}) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+      <BackButton testID={props.backTestID} onPress={props.onBack} />
+      {props.icon ?? null}
+      <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Text style={{ fontSize: 25, fontWeight: 700, color: token("foreground") }}>{props.title}</Text>
+          {props.badge ? <Badge>{props.badge}</Badge> : null}
+        </View>
+        <Text
+          style={{
+            fontSize: 11,
+            fontFamily: props.subtitleMono ? monoFont() : undefined,
+            color: token("muted-foreground"),
+            numberOfLines: 1,
+          }}
+        >
+          {props.subtitle}
+        </Text>
+      </View>
+      {props.right ?? null}
+    </View>
+  );
+}
+
+export function EmptyState(props: {
+  testID?: string;
+  title: string;
+  description: string;
+  iconSize?: number;
+  action?: JSX.Element;
+}) {
+  return (
+    <Card testID={props.testID} style={{ alignItems: "center", gap: 8, padding: 36 }}>
+      <CreeperFace size={props.iconSize ?? 34} />
+      <Text style={{ fontSize: 14, fontWeight: 600, color: token("foreground") }}>{props.title}</Text>
+      <Text style={{ fontSize: 11, color: token("muted-foreground") }}>{props.description}</Text>
+      {props.action ?? null}
+    </Card>
+  );
+}
+
+export function FeedbackLine(props: {
+  problem: string | null;
+  notice: string | null;
+  phase?: string | null;
+  hint: string;
+  errorTestID?: string;
+  noticeTestID?: string;
+  progressTestID?: string;
+  noticeLines?: number;
+}) {
+  if (props.problem) {
+    return (
+      <Text testID={props.errorTestID} style={{ fontSize: 11, color: token("destructive") }}>
+        {props.problem}
+      </Text>
+    );
+  }
+  if (props.notice) {
+    return (
+      <Text
+        testID={props.noticeTestID}
+        style={{ fontSize: 11, color: token("primary"), numberOfLines: props.noticeLines }}
+      >
+        {props.notice}
+      </Text>
+    );
+  }
+  if (props.phase) {
+    return (
+      <Text testID={props.progressTestID} style={{ fontSize: 10, color: token("muted-foreground") }}>
+        {props.phase}
+      </Text>
+    );
+  }
+  return <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{props.hint}</Text>;
+}
 
 export function StatusPill(props: { status: Status }) {
   const view = computed(() => STATUS[props.status]);
@@ -127,7 +329,8 @@ export function StatusPill(props: { status: Status }) {
 
 export function LogConsole(props: { lines: string[]; onClear: () => void; ref: (node: ScrollRef | undefined) => void }) {
   const copied = signal(false);
-  let timer: number | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => clearTimeout(timer));
   const copy = () => {
     if (props.lines.length === 0) return;
     Clipboard.writeText(props.lines.join("\n")).catch(() => undefined);
@@ -136,7 +339,7 @@ export function LogConsole(props: { lines: string[]; onClear: () => void; ref: (
     timer = setTimeout(() => copied.set(false), 1500);
   };
   return (
-    <View style={{ flex: 1, minHeight: 140, borderRadius: corner(16), borderWidth: 1, borderColor: token("border"), backgroundColor: token("card"), boxShadow: panelShadow(), overflow: "hidden" }}>
+    <Card style={{ flex: 1, minHeight: 140, overflow: "hidden" }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 11, borderBottomWidth: 1, borderColor: token("border") }}>
         <Dot color={token("primary")} />
         <Text style={{ fontSize: 12, fontWeight: 600, color: token("foreground") }}>启动日志</Text>
@@ -153,10 +356,9 @@ export function LogConsole(props: { lines: string[]; onClear: () => void; ref: (
           {props.lines.length === 0 ? "游戏的 stdout 和 stderr 会显示在这里。" : props.lines.join("\n")}
         </Text>
       </Scroll>
-    </View>
+    </Card>
   );
 }
-
 
 export function InfoRow(props: { label: string; value: string }) {
   return (

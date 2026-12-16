@@ -18,8 +18,8 @@ import {
   sourceName,
   sourceOf,
 } from "../sources";
-import { corner, panelShadow } from "../skin";
-import { Badge, CreeperFace, message } from "../ui";
+import { corner } from "../skin";
+import { EmptyState, FeedbackLine, message, PageHeader } from "../ui";
 import { fetchInstallChoice, installChosenVersion, updateInstalledModpack } from "./discover/actions";
 import { DiscoverHitCard } from "./discover/hit-card";
 import { DiscoverHitSkeletonList, LoadingLabel } from "./discover/loading";
@@ -156,6 +156,8 @@ export function DiscoverPage(props: {
       query: draft().trim(),
       nonce: previous.nonce + 1,
     }));
+    extra.set(null);
+    moreError.set(null);
     notice.set(null);
     problem.set(null);
   }
@@ -163,6 +165,8 @@ export function DiscoverPage(props: {
   function changeSort(next: SearchSort) {
     if (next === request().sort) return;
     request.update((previous) => ({ ...previous, sort: next, nonce: previous.nonce + 1 }));
+    extra.set(null);
+    moreError.set(null);
     notice.set(null);
     problem.set(null);
   }
@@ -172,6 +176,8 @@ export function DiscoverPage(props: {
     draft.set("");
     if (next !== "modpack") creatingInstance.set(false);
     if (next === "modpack" && props.instances.length === 0 && props.roots.length > 0) creatingInstance.set(true);
+    extra.set(null);
+    moreError.set(null);
     notice.set(null);
     problem.set(null);
   }
@@ -179,6 +185,8 @@ export function DiscoverPage(props: {
   function submitSearch() {
     const value = draft().trim();
     request.update((previous) => ({ ...previous, query: value, nonce: previous.nonce + 1 }));
+    extra.set(null);
+    moreError.set(null);
     notice.set(null);
     problem.set(null);
   }
@@ -273,42 +281,21 @@ export function DiscoverPage(props: {
 
   return (
     <View style={{ flex: 1, paddingHorizontal: 30, paddingVertical: 26, gap: 14 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-        <View
-          testID="discover-back"
-          role="button"
-          accessibilityLabel="返回实例"
-          onPress={props.onBack}
-          hoverStyle={{ backgroundColor: token("muted") }}
-          style={{
-            width: 38,
-            height: 38,
-            borderRadius: corner(10),
-            alignItems: "center",
-            justifyContent: "center",
-            borderWidth: 1,
-            borderColor: token("border"),
-            backgroundColor: token("background"),
-          }}
-        >
-          <Text style={{ fontSize: 16, fontWeight: 600, color: token("foreground") }}>←</Text>
-        </View>
-        <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <Text style={{ fontSize: 25, fontWeight: 700, color: token("foreground") }}>发现</Text>
-            <Badge>{sourceName(contentSource())}</Badge>
-          </View>
-          <Text style={{ fontSize: 11, color: token("muted-foreground"), numberOfLines: 1 }}>
-            {newModpack()
-              ? instanceRoot()
-                ? `新建实例 · 下载到 ${instanceRoot()}`
-                : "选择一个游戏目录来新建实例"
-              : game()
-                ? `${game()!.name} · Minecraft ${game()!.gameVersion} · ${game()!.loader}`
-                : "选择一个游戏实例来安装内容"}
-          </Text>
-        </View>
-      </View>
+      <PageHeader
+        backTestID="discover-back"
+        onBack={props.onBack}
+        title="发现"
+        badge={sourceName(contentSource())}
+        subtitle={
+          newModpack()
+            ? instanceRoot()
+              ? `新建实例 · 下载到 ${instanceRoot()}`
+              : "选择一个游戏目录来新建实例"
+            : game()
+              ? `${game()!.name} · Minecraft ${game()!.gameVersion} · ${game()!.loader}`
+              : "选择一个游戏实例来安装内容"
+        }
+      />
 
       <DiscoverTargetBar
         instances={props.instances}
@@ -326,6 +313,7 @@ export function DiscoverPage(props: {
         onSelectInstance={(index) => {
           creatingInstance.set(false);
           chosenInstance.set(index);
+          moreError.set(null);
         }}
         onToggleNewInstance={() => {
           creatingInstance.set(!creatingInstance());
@@ -342,23 +330,24 @@ export function DiscoverPage(props: {
         onSelectWorld={(name) => chosenWorld.set(name)}
       />
 
-      {problem() ? (
-        <Text testID="discover-error" style={{ fontSize: 11, color: token("destructive") }}>{problem()}</Text>
-      ) : notice() ? (
-        <Text testID="discover-notice" style={{ fontSize: 11, color: token("primary"), numberOfLines: 2 }}>{notice()}</Text>
-      ) : phase() ? (
-        <Text testID="discover-progress" style={{ fontSize: 10, color: token("muted-foreground") }}>{phase()}</Text>
-      ) : (
-        <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
-          {newModpack()
+      <FeedbackLine
+        problem={problem()}
+        notice={notice()}
+        phase={phase()}
+        errorTestID="discover-error"
+        noticeTestID="discover-notice"
+        progressTestID="discover-progress"
+        noticeLines={2}
+        hint={
+          newModpack()
             ? "整合包会成为新的游戏实例：Minecraft 版本和加载器取自整合包，客户端、库和资源与已有实例共享。"
             : kind() === "world"
               ? `${sourceName(contentSource())} 没有独立的世界存档分类：此处列出 worldgen 世界生成内容，jar 装为模组，含 level.dat 的 zip 装为世界，其他 zip 装为所选世界的数据包。`
               : game()
                 ? `内容来自 ${sourceName(contentSource())}，${label()}会下载到 ${game()!.path}`
-                : `内容来自 ${sourceName(contentSource())}；选择上方的一个游戏实例后即可安装。`}
-        </Text>
-      )}
+                : `内容来自 ${sourceName(contentSource())}；选择上方的一个游戏实例后即可安装。`
+        }
+      />
 
       <Scroll
         testID="discover-scroll"
@@ -380,22 +369,10 @@ export function DiscoverPage(props: {
             {message(search.error())}
           </Text>
         ) : results().length === 0 ? (
-          <View
-            style={{
-              alignItems: "center",
-              gap: 8,
-              padding: 36,
-              borderRadius: corner(16),
-              borderWidth: 1,
-              borderColor: token("border"),
-              backgroundColor: token("card"),
-              boxShadow: panelShadow(),
-            }}
-          >
-            <CreeperFace size={34} />
-            <Text style={{ fontSize: 14, fontWeight: 600, color: token("foreground") }}>没有找到内容</Text>
-            <Text style={{ fontSize: 11, color: token("muted-foreground") }}>换一个关键词，或选择其他分类。</Text>
-          </View>
+          <EmptyState
+            title="没有找到内容"
+            description="换一个关键词，或选择其他分类。"
+          />
         ) : (
           results().map((hit) => (
             <DiscoverHitCard

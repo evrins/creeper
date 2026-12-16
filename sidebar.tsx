@@ -47,19 +47,22 @@ function InstanceRow(props: {
   );
 }
 
+export type Page = "launch" | "install" | "settings" | "discover" | "mods";
+
 export function Sidebar(props: {
   instances: Instance[];
   selected: number;
   onSelect: (index: number) => void;
   loading: boolean;
   error: string | null;
-  settingsOpen: boolean;
-  discoverOpen: boolean;
-  installOpen: boolean;
+  page: Page;
   onSettings: () => void;
   onDiscover: () => void;
   onInstall: () => void;
 }) {
+  const installOpen = () => props.page === "install";
+  const discoverOpen = () => props.page === "discover";
+  const settingsOpen = () => props.page === "settings";
   return (
     <View
       testID="sidebar"
@@ -89,7 +92,7 @@ export function Sidebar(props: {
             testID="install"
             role="button"
             accessibilityLabel="安装游戏实例"
-            accessibilityState={{ selected: props.installOpen }}
+            accessibilityState={{ selected: installOpen() }}
             onPress={props.onInstall}
             hoverStyle={{ backgroundColor: token("sidebar-accent") }}
             style={{
@@ -98,7 +101,7 @@ export function Sidebar(props: {
               borderRadius: corner(6),
               alignItems: "center",
               justifyContent: "center",
-              backgroundColor: props.installOpen ? token("secondary") : "transparent",
+              backgroundColor: installOpen() ? token("secondary") : "transparent",
             }}
           >
             <Text style={{ fontSize: 14, fontWeight: 700, color: token("primary") }}>+</Text>
@@ -147,7 +150,7 @@ export function Sidebar(props: {
           testID="discover"
           role="button"
           accessibilityLabel="发现"
-          accessibilityState={{ selected: props.discoverOpen }}
+          accessibilityState={{ selected: discoverOpen() }}
           onPress={props.onDiscover}
           hoverStyle={{ backgroundColor: token("sidebar-accent") }}
           style={{
@@ -157,7 +160,7 @@ export function Sidebar(props: {
             paddingVertical: 10,
             paddingHorizontal: 14,
             borderRadius: corner(10),
-            backgroundColor: props.discoverOpen ? token("sidebar-accent") : "transparent",
+            backgroundColor: discoverOpen() ? token("sidebar-accent") : "transparent",
           }}
         >
           <View
@@ -173,13 +176,13 @@ export function Sidebar(props: {
             <Text style={{ fontSize: 10, fontWeight: 700, color: token("primary") }}>⌕</Text>
           </View>
           <Text style={{ flex: 1, fontSize: 13, fontWeight: 600, color: token("sidebar-accent-foreground") }}>发现</Text>
-          {props.discoverOpen ? <View style={{ width: 3, height: 16, borderRadius: corner(2), backgroundColor: token("primary") }} /> : null}
+          {discoverOpen() ? <View style={{ width: 3, height: 16, borderRadius: corner(2), backgroundColor: token("primary") }} /> : null}
         </View>
         <View
           testID="settings"
           role="button"
           accessibilityLabel="设置"
-          accessibilityState={{ selected: props.settingsOpen }}
+          accessibilityState={{ selected: settingsOpen() }}
           onPress={props.onSettings}
           hoverStyle={{ backgroundColor: token("sidebar-accent") }}
           style={{
@@ -189,7 +192,7 @@ export function Sidebar(props: {
             paddingVertical: 10,
             paddingHorizontal: 14,
             borderRadius: corner(10),
-            backgroundColor: props.settingsOpen ? token("sidebar-accent") : "transparent",
+            backgroundColor: settingsOpen() ? token("sidebar-accent") : "transparent",
           }}
         >
           <View
@@ -205,7 +208,7 @@ export function Sidebar(props: {
             <View style={{ width: 6, height: 6, borderRadius: corner(3), backgroundColor: token("primary") }} />
           </View>
           <Text style={{ flex: 1, fontSize: 13, fontWeight: 600, color: token("sidebar-accent-foreground") }}>设置</Text>
-          {props.settingsOpen ? <View style={{ width: 3, height: 16, borderRadius: corner(2), backgroundColor: token("primary") }} /> : null}
+          {settingsOpen() ? <View style={{ width: 3, height: 16, borderRadius: corner(2), backgroundColor: token("primary") }} /> : null}
         </View>
       </View>
       <View style={{ gap: 4, paddingHorizontal: 16, paddingBottom: 14 }}>
