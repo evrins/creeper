@@ -11,7 +11,7 @@ import {
   type PickedFile,
   type Signal,
 } from "nsh";
-import { AlertDialog, type AlertDialogResult } from "nsh/base";
+import { AlertDialog, Input, type AlertDialogResult } from "nsh/base";
 import {
   installMods,
   listMods,
@@ -56,8 +56,23 @@ export function ModsPage(props: {
     const name = entry.name.endsWith(".disabled") ? entry.name.slice(0, -".disabled".length) : entry.name;
     return packFiles().has(name);
   }
-  const packMods = computed(() => list().filter(isPackMod));
-  const userMods = computed(() => list().filter((entry) => !isPackMod(entry)));
+  const query = signal("");
+  const needle = computed(() => query().trim().toLowerCase());
+  const searching = computed(() => needle() !== "");
+  function matches(entry: ModEntry): boolean {
+    const text = needle();
+    if (text === "") return true;
+    return (
+      entry.title.toLowerCase().includes(text) ||
+      entry.name.toLowerCase().includes(text) ||
+      (entry.version?.toLowerCase().includes(text) ?? false)
+    );
+  }
+  const allPackMods = computed(() => list().filter(isPackMod));
+  const allUserMods = computed(() => list().filter((entry) => !isPackMod(entry)));
+  const packMods = computed(() => allPackMods().filter(matches));
+  const userMods = computed(() => allUserMods().filter(matches));
+  const noMatches = computed(() => searching() && packMods().length === 0 && userMods().length === 0);
 
   function changed() {
     props.onChanged();
@@ -326,6 +341,28 @@ export function ModsPage(props: {
         </View>
       </View>
 
+      {list().length > 0 ? (
+        <Input
+          testID="mods-search"
+          accessibilityLabel="搜索模组"
+          value={query()}
+          placeholder="搜索模组名称、文件名或版本"
+          autoCapitalize="none"
+          autoCorrect={false}
+          onChange={(event) => query.set(event.value)}
+          style={{
+            height: 36,
+            paddingHorizontal: 13,
+            fontSize: 12,
+            borderRadius: corner(10),
+            borderWidth: 1,
+            borderColor: token("input"),
+            backgroundColor: token("background"),
+            color: token("foreground"),
+          }}
+        />
+      ) : null}
+
       {problem() ? (
         <Text testID="mods-error" style={{ fontSize: 11, color: token("destructive") }}>{problem()}</Text>
       ) : null}
@@ -358,52 +395,74 @@ export function ModsPage(props: {
             <Text style={{ fontSize: 14, fontWeight: 600, color: token("foreground") }}>此实例还没有模组</Text>
             <Text style={{ fontSize: 11, color: token("muted-foreground") }}>点击右上角“添加模组”导入 .jar 文件。</Text>
           </View>
+        ) : noMatches() ? (
+          <View
+            testID="mods-no-matches"
+            style={{
+              alignItems: "center",
+              gap: 8,
+              padding: 36,
+              borderRadius: corner(16),
+              borderWidth: 1,
+              borderColor: token("border"),
+              backgroundColor: token("card"),
+              boxShadow: panelShadow(),
+            }}
+          >
+            <CreeperFace size={34} />
+            <Text style={{ fontSize: 14, fontWeight: 600, color: token("foreground") }}>没有匹配的模组</Text>
+            <Text style={{ fontSize: 11, color: token("muted-foreground") }}>{`没有名称、文件名或版本包含“${query().trim()}”的模组。`}</Text>
+          </View>
         ) : (
           <>
-            <ModGroup
-              testID="mods-group-pack"
-              title="整合包模组"
-              count={packMods().length}
-              hint={
-                props.instance.modpack
-                  ? `${props.instance.modpack.title || props.instance.modpack.slug} · 由整合包管理`
-                  : "此实例没有整合包记录"
-              }
-              updateTestID="mods-update-pack"
-              updateLabel="更新整合包"
-              busyLabel="正在更新…"
-              canUpdate={props.instance.modpack !== null && packMods().length > 0}
-              busy={pending() === "update-pack"}
-              emptyText={
-                props.instance.modpack
-                  ? "整合包没有写入模组文件。"
-                  : "此实例不是由 Creeper 安装的整合包，没有整合包管理的模组。"
-              }
-              pending={pending()}
-              mods={packMods()}
-              onUpdate={() => void updatePack()}
-              onToggle={(entry) => void toggle(entry)}
-              onRemove={(entry) => void remove(entry)}
-              onOpenPage={(entry) => void openPage(entry)}
-            />
-            <ModGroup
-              testID="mods-group-user"
-              title="自己安装的模组"
-              count={userMods().length}
-              hint="通过“添加模组”或 Modrinth 安装"
-              updateTestID="mods-update-user"
-              updateLabel="更新自己安装的模组"
-              busyLabel="正在更新…"
-              canUpdate={userMods().length > 0}
-              busy={pending() === "update-user"}
-              emptyText="没有自己安装的模组。"
-              pending={pending()}
-              mods={userMods()}
-              onUpdate={() => void updateUser()}
-              onToggle={(entry) => void toggle(entry)}
-              onRemove={(entry) => void remove(entry)}
-              onOpenPage={(entry) => void openPage(entry)}
-            />
+            {!searching() || packMods().length > 0 ? (
+              <ModGroup
+                testID="mods-group-pack"
+                title="整合包模组"
+                count={packMods().length}
+                hint={
+                  props.instance.modpack
+                    ? `${props.instance.modpack.title || props.instance.modpack.slug} · 由整合包管理`
+                    : "此实例没有整合包记录"
+                }
+                updateTestID="mods-update-pack"
+                updateLabel="更新整合包"
+                busyLabel="正在更新…"
+                canUpdate={props.instance.modpack !== null && allPackMods().length > 0}
+                busy={pending() === "update-pack"}
+                emptyText={
+                  props.instance.modpack
+                    ? "整合包没有写入模组文件。"
+                    : "此实例不是由 Creeper 安装的整合包，没有整合包管理的模组。"
+                }
+                pending={pending()}
+                mods={packMods()}
+                onUpdate={() => void updatePack()}
+                onToggle={(entry) => void toggle(entry)}
+                onRemove={(entry) => void remove(entry)}
+                onOpenPage={(entry) => void openPage(entry)}
+              />
+            ) : null}
+            {!searching() || userMods().length > 0 ? (
+              <ModGroup
+                testID="mods-group-user"
+                title="自己安装的模组"
+                count={userMods().length}
+                hint="通过“添加模组”或 Modrinth 安装"
+                updateTestID="mods-update-user"
+                updateLabel="更新自己安装的模组"
+                busyLabel="正在更新…"
+                canUpdate={allUserMods().length > 0}
+                busy={pending() === "update-user"}
+                emptyText="没有自己安装的模组。"
+                pending={pending()}
+                mods={userMods()}
+                onUpdate={() => void updateUser()}
+                onToggle={(entry) => void toggle(entry)}
+                onRemove={(entry) => void remove(entry)}
+                onOpenPage={(entry) => void openPage(entry)}
+              />
+            ) : null}
           </>
         )}
       </Scroll>

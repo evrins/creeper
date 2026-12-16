@@ -409,6 +409,17 @@ test("manages an instance's mods", async () => {
     expect(screen.texts()).toContain("· 版本 0.4.0");
     expect(screen.texts()).toContain("已禁用");
 
+    await screen.type("id:mods-search", "beta");
+    await screen.waitUntil(() => screen.shows("id:mod:beta.jar.disabled") && !screen.shows("id:mod:alpha.jar"));
+    await screen.clear("id:mods-search");
+    await screen.type("id:mods-search", "1.2.3");
+    await screen.waitUntil(() => screen.shows("id:mod:alpha.jar") && !screen.shows("id:mod:beta.jar.disabled"));
+    await screen.clear("id:mods-search");
+    await screen.type("id:mods-search", "zzz");
+    await screen.waitFor("id:mods-no-matches");
+    await screen.clear("id:mods-search");
+    await screen.waitUntil(() => screen.shows("id:mod:alpha.jar") && screen.shows("id:mod:beta.jar.disabled"));
+
     expect(screen.shows("id:mod-page:beta.jar.disabled")).toBe(false);
     await screen.press("id:mod-page:alpha.jar");
     expect(screen.openedUrls()).toContain("https://modrinth.com/mod/alpha");
