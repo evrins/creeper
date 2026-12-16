@@ -47,20 +47,26 @@ import { Sidebar } from "./sidebar";
 import { activeSkin, applySkin, buttonShadow, corner, screenTexture, type Skin } from "./skin";
 import { CreeperFace, GrassBlockBackground, message, type Status } from "./ui";
 
+interface InstanceRun {
+  status: Status;
+  logs: string[];
+}
+
+const IDLE_RUN: InstanceRun = { status: "idle", logs: [] };
+
 function App() {
   const selected = signal(0);
   const accounts = signal<Account[]>([]);
   const chosenAccountKey = signal<string | null>(null);
   const microsoftLogin = signal<MicrosoftLogin | null>(null);
-  const status = signal<Status>("idle");
-  const logs = signal<string[]>([]);
+  const runs = signal<Record<string, InstanceRun>>({});
   const settingsOpen = signal(false);
   const modsOpen = signal(false);
   const modsNotice = signal<string | null>(null);
   const modsProblem = signal<string | null>(null);
   const discoverOpen = signal(false);
   const installOpen = signal(false);
-  const deleting = signal(false);
+  const deleting = signal<string | null>(null);
   const pendingSelectFolder = signal<string | null>(null);
   const chosenMemory = signal<number | null>(null);
   const chosenWindow = signal<LaunchWindow | null>(null);
@@ -74,6 +80,16 @@ function App() {
   const instances = computed(() => bootData()?.instances ?? []);
   const gameDirs = computed(() => bootData()?.gameDirs ?? [DEFAULT_GAME_ROOT]);
   const instance = computed(() => instances()[selected()] ?? null);
+  const currentRun = computed<InstanceRun>(() => {
+    const game = instance();
+    return (game ? runs()[game.path] : undefined) ?? IDLE_RUN;
+  });
+  const status = computed(() => currentRun().status);
+  const logs = computed(() => currentRun().logs);
+  const currentDeleting = computed(() => {
+    const game = instance();
+    return game !== null && deleting() === game.path;
+  });
   const selectedAccountKey = computed(() => {
     const list = accounts();
     const chosen = chosenAccountKey();
@@ -93,15 +109,33 @@ function App() {
     const problem = boot.error();
     return problem === undefined ? null : message(problem);
   });
-  const busy = computed(() => status() === "starting" || status() === "running");
+  const busy = computed(() => {
+    const game = instance();
+    if (!game) return false;
+    const state = runs()[game.path]?.status;
+    return state === "starting" || state === "running";
+  });
   const canLaunch = computed(() => !busy() && instance() !== null && account() !== null);
 
-  let child: ChildProcess | null = null;
+  const children = new Map<string, ChildProcess>();
   let logScroll: ScrollRef | undefined;
 
-  function push(line: string) {
-    logs.update((previous) => [...previous, line].slice(-500));
-    setTimeout(() => logScroll?.scrollToEnd({ animated: false }), 0);
+  function busyOf(game: Instance): boolean {
+    const state = runs()[game.path]?.status;
+    return state === "starting" || state === "running";
+  }
+
+  function updateRun(path: string, change: (previous: InstanceRun) => InstanceRun) {
+    runs.update((previous) => ({ ...previous, [path]: change(previous[path] ?? IDLE_RUN) }));
+  }
+
+  function setStatus(path: string, next: Status) {
+    updateRun(path, (previous) => ({ ...previous, status: next }));
+  }
+
+  function push(path: string, line: string) {
+    updateRun(path, (previous) => ({ ...previous, logs: [...previous.logs, line].slice(-500) }));
+    if (instance()?.path === path) setTimeout(() => logScroll?.scrollToEnd({ animated: false }), 0);
   }
 
   effect(() => {
@@ -132,6 +166,12 @@ function App() {
     if (index < 0) return;
     pendingSelectFolder.set(null);
     selected.set(index);
+  });
+
+  // Switching instances shows that instance's own log, scrolled to its end.
+  effect(() => {
+    if (!instance()) return;
+    setTimeout(() => logScroll?.scrollToEnd({ animated: false }), 0);
   });
 
   effect(() => {
@@ -270,15 +310,26 @@ function App() {
   }
 
   function stop() {
+    const game = instance();
+    if (!game) return;
+    const child = children.get(game.path);
     if (!child) return;
-    push("正在结束游戏进程…");
+    push(game.path, "正在结束游戏进程…");
     child.kill();
   }
 
   async function renameGame(game: Instance, name: string): Promise<string | null> {
-    if (busy() || deleting()) return "游戏运行时无法重命名实例";
+    if (busyOf(game) || deleting() !== null) return "游戏运行时无法重命名实例";
     try {
       const renamed = await renameInstance(game, name);
+      runs.update((previous) => {
+        const run = previous[game.path];
+        if (!run) return previous;
+        const next = { ...previous };
+        delete next[game.path];
+        next[renamed.path] = run;
+        return next;
+      });
       pendingSelectFolder.set(renamed.folder);
       boot.refetch();
       return null;
@@ -288,7 +339,7 @@ function App() {
   }
 
   async function deleteGame(game: Instance) {
-    if (busy() || deleting()) return;
+    if (busyOf(game) || deleting() !== null) return;
     let answer: AlertDialogResult;
     try {
       answer = await AlertDialog.show({
@@ -300,15 +351,19 @@ function App() {
         ],
       });
     } catch (problem) {
-      push(`删除失败：${message(problem)}`);
+      push(game.path, `删除失败：${message(problem)}`);
       return;
     }
     if (answer.action !== "delete") return;
-    deleting.set(true);
+    deleting.set(game.path);
     try {
       await removeInstance(game);
-      logs.set([]);
-      status.set("idle");
+      runs.update((previous) => {
+        if (!(game.path in previous)) return previous;
+        const next = { ...previous };
+        delete next[game.path];
+        return next;
+      });
       boot.refetch();
     } catch (problem) {
       await AlertDialog.show({
@@ -317,7 +372,7 @@ function App() {
         actions: [{ id: "ok", label: "好", role: "cancel" }],
       }).catch(() => undefined);
     } finally {
-      deleting.set(false);
+      deleting.set(null);
     }
   }
 
@@ -327,24 +382,24 @@ function App() {
     if (!game) return;
     const current = account();
     if (!current) return;
-    logs.set([]);
-    status.set("starting");
+    const path = game.path;
+    updateRun(path, () => ({ status: "starting", logs: [] }));
     try {
       await startGameProcess({
         game,
         account: current,
         memoryMb: memory(),
         window: window(),
-        onLog: push,
+        onLog: (line) => push(path, line),
         onSaveMicrosoft: (refreshed) => saveMicrosoft(refreshed),
         onStarted: (running) => {
-          child = running;
-          status.set("running");
+          children.set(path, running);
+          setStatus(path, "running");
         },
         onExit: (code, startedAt) => {
-          child = null;
-          status.set("exited");
-          push(code == null ? "游戏进程已退出" : `游戏进程已退出（代码 ${code}）`);
+          children.delete(path);
+          setStatus(path, "exited");
+          push(path, code == null ? "游戏进程已退出" : `游戏进程已退出（代码 ${code}）`);
           void (async () => {
             try {
               const playTimeMs = await addPlayTime(game, Date.now() - startedAt);
@@ -359,14 +414,14 @@ function App() {
               const index = sorted.findIndex((entry) => entry.path === shown);
               if (index >= 0) selected.set(index);
             } catch (problem) {
-              push(`保存游玩时长失败：${message(problem)}`);
+              push(path, `保存游玩时长失败：${message(problem)}`);
             }
           })();
         },
       });
     } catch (problem) {
-      status.set("failed");
-      push(`启动失败：${message(problem)}`);
+      setStatus(path, "failed");
+      push(path, `启动失败：${message(problem)}`);
     }
   }
 
@@ -498,14 +553,17 @@ function App() {
             window={window()}
             status={status()}
             canLaunch={canLaunch()}
-            canDelete={!busy() && !deleting()}
-            deleting={deleting()}
+            canDelete={!busy() && deleting() === null}
+            deleting={currentDeleting()}
             onDelete={() => void deleteGame(instance()!)}
             onRename={(name) => renameGame(instance()!, name)}
             logs={logs()}
             onLaunch={launch}
             onStop={stop}
-            onClear={() => logs.set([])}
+            onClear={() => {
+              const game = instance();
+              if (game) updateRun(game.path, (previous) => ({ ...previous, logs: [] }));
+            }}
             onLogRef={(node) => (logScroll = node)}
           />
         ) : (
