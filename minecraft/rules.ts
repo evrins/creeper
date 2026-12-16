@@ -56,6 +56,13 @@ export function supportedHere(rules: Rule[] | undefined): boolean {
   return allowed(rules, BASE_FEATURES);
 }
 
+/** The platform key a library's `natives` map uses, or `null` when it has none. */
+export function nativeKey(natives: Record<string, string> | undefined): string | null {
+  if (!natives) return null;
+  const key = process.platform === "macos" ? "osx" : process.platform === "windows" ? "windows" : "linux";
+  return typeof natives[key] === "string" ? natives[key] : null;
+}
+
 /** A library's path under `libraries/`, recorded or derived from its Maven name. */
 export function libraryArtifactPath(library: Library): string | null {
   const recorded = library.downloads?.artifact?.path;

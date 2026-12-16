@@ -21,6 +21,8 @@ import {
   validateInstance,
   type Instance,
 } from "./minecraft";
+import { ensureInstanceFiles } from "./install";
+import { libraryArtifacts } from "./install/loaders";
 import { readModJar } from "./mod-jar";
 import { latestVersions, pickProjectVersion, type ModrinthVersion } from "./modrinth";
 
@@ -212,6 +214,71 @@ test("plans an offline launch that reuses SJMCL's libraries", async () => {
   expect(args[args.length - 1]).not.toContain("${");
   expect(await discoverInstances([MINECRAFT_ROOT, `${MINECRAFT_ROOT}/`])).toHaveLength(instances.length);
   expect(await discoverInstances(["/definitely/not/a/game"])).toEqual([]);
+});
+
+test("downloads missing launch files into an instance", async () => {
+  const root = `${os.homedir()}/.creeper-test-repair-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const instancePath = `${root}/versions/Repair`;
+  const client = new Uint8Array([1, 2, 3]);
+  const library = new Uint8Array([4, 5, 6]);
+  const index = JSON.stringify({ objects: {} });
+  const version = {
+    id: "Repair",
+    mainClass: "net.minecraft.client.main.Main",
+    javaVersion: { majorVersion: 21 },
+    libraries: [
+      {
+        name: "example:lib:1",
+        downloads: {
+          artifact: {
+            path: "example/lib/1/lib-1.jar",
+            url: `data:application/octet-stream;base64,${Buffer.from(library).toString("base64")}`,
+            sha1: newHash("sha1").update(library).digest("hex"),
+            size: library.length,
+          },
+        },
+      },
+    ],
+    arguments: { game: [], jvm: [] },
+    downloads: {
+      client: {
+        url: `data:application/octet-stream;base64,${Buffer.from(client).toString("base64")}`,
+        sha1: newHash("sha1").update(client).digest("hex"),
+        size: client.length,
+      },
+    },
+    assetIndex: {
+      id: "repair",
+      url: `data:application/json;base64,${Buffer.from(index).toString("base64")}`,
+      size: index.length,
+    },
+  };
+  await fs.mkdir(instancePath, { recursive: true });
+  await fs.writeFile(`${instancePath}/Repair.json`, JSON.stringify(version));
+  try {
+    const [before] = await discoverInstances([root]);
+    expect(before.nativesPath).toBeNull();
+    expect(await validateInstance(before)).not.toEqual([]);
+
+    const progress: string[] = [];
+    const after = await ensureInstanceFiles(before, {
+      onProgress: (entry) => progress.push(entry.label),
+    });
+    expect(await validateInstance(after)).toEqual([]);
+    expect(await fs.readFile(after.clientJar)).toEqual(client);
+    expect(await fs.readFile(`${root}/libraries/example/lib/1/lib-1.jar`)).toEqual(library);
+    expect(await fs.readFile(`${root}/assets/indexes/repair.json`, "utf8")).toBe(index);
+    expect(after.nativesPath).toBe(`${instancePath}/natives-macos-aarch64`);
+    expect(await fs.exists(after.nativesPath!)).toBe(true);
+    expect(progress).toContain("正在下载客户端…");
+    expect(progress).toContain("正在下载库文件…");
+    // A loader library recorded by name alone resolves through its Maven repository.
+    expect(libraryArtifacts({ name: "net.fabricmc:intermediary:0.0.0" })[0]?.url).toBe(
+      "https://maven.fabricmc.net/net/fabricmc/intermediary/0.0.0/intermediary-0.0.0.jar",
+    );
+  } finally {
+    await removeTree(root);
+  }
 });
 
 test("searches every saved game directory", async () => {

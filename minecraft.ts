@@ -1,6 +1,6 @@
 // Barrel entry point for instance discovery, mod management, system settings, and launch planning.
 export * from "./minecraft/types";
-export { supportedHere, libraryArtifactPath, platformDir } from "./minecraft/rules";
+export { supportedHere, libraryArtifactPath, nativeKey, platformDir } from "./minecraft/rules";
 export {
   SJMCL_ROOT,
   MINECRAFT_ROOT,

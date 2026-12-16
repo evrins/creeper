@@ -1,8 +1,7 @@
 import { randomUUID } from "crypto";
 import fs from "fs/promises";
-import process from "process";
 import { readZip, relativePath } from "../archive";
-import { instanceNameProblem, platformDir, removeTree, supportedHere, type Artifact, type VersionJson } from "../minecraft";
+import { instanceNameProblem, nativeKey, platformDir, removeTree, supportedHere, type Artifact, type VersionJson } from "../minecraft";
 import { fetchLoaderProfile, libraryArtifact, mergeVersion } from "./loaders";
 import {
   ASSET_OBJECTS_URL,
@@ -14,12 +13,6 @@ import {
   versionFile,
 } from "./mojang";
 import type { InstalledGame, InstallGameOptions } from "./types";
-
-function nativeKey(natives: Record<string, string> | undefined): string | null {
-  if (!natives) return null;
-  const key = process.platform === "macos" ? "osx" : process.platform === "windows" ? "windows" : "linux";
-  return typeof natives[key] === "string" ? natives[key] : null;
-}
 
 /**
  * Installs a vanilla version and returns where it landed. Existing libraries

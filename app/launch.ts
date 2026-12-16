@@ -1,6 +1,7 @@
 import process, { type ChildProcess } from "process";
 import type { Account } from "../accounts";
 import { refreshMicrosoft, type MicrosoftSession } from "../auth";
+import { ensureInstanceFiles } from "../install";
 import {
   formatMemoryMb,
   planLaunch,
@@ -23,14 +24,25 @@ export interface StartLaunchOptions {
 }
 
 export async function startGameProcess(options: StartLaunchOptions): Promise<void> {
-  const { game, account, memoryMb, window, onLog } = options;
+  const { account, memoryMb, window, onLog } = options;
+  let game = options.game;
   onLog(`准备启动 ${game.name}`);
   onLog(
     `Java ${game.javaMajor} · 内存 ${formatMemoryMb(memoryMb)} · 窗口 ${window.width}×${window.height}${window.fullscreen ? " 全屏" : ""} · 实例 ${game.folder}`,
   );
   const missing = await validateInstance(game);
   if (missing.length > 0) {
-    throw new Error(`缺少 ${missing.length} 个文件：${missing.slice(0, 3).join("、")}${missing.length > 3 ? " 等" : ""}`);
+    onLog(`发现缺少 ${missing.length} 个文件，正在自动下载…`);
+    game = await ensureInstanceFiles(game, {
+      onProgress: (progress) =>
+        onLog(progress.total > 0 ? `${progress.label} ${progress.done}/${progress.total}` : progress.label),
+    });
+    const remaining = await validateInstance(game);
+    if (remaining.length > 0) {
+      throw new Error(
+        `缺少 ${remaining.length} 个文件：${remaining.slice(0, 3).join("、")}${remaining.length > 3 ? " 等" : ""}`,
+      );
+    }
   }
   let launchAccount: LaunchAccount;
   if (account.kind === "offline") {

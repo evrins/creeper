@@ -30,20 +30,48 @@ export async function fetchLoaderProfile(
   return value as unknown as VersionJson;
 }
 
-/** A library's download, from its recorded artifact or its Maven repository and name. */
-export function libraryArtifact(library: Library): Artifact | null {
+/** Maven repositories for libraries whose manifest records only a name. */
+const MAVEN_REPOSITORIES: [prefix: string, url: string][] = [
+  ["net.fabricmc:", "https://maven.fabricmc.net/"],
+  ["org.quiltmc:", "https://maven.quiltmc.org/repository/release/"],
+  ["net.minecraftforge:", "https://maven.minecraftforge.net/"],
+  ["net.neoforged:", "https://maven.neoforged.net/releases/"],
+  ["com.mojang:", "https://libraries.minecraft.net/"],
+];
+const FALLBACK_REPOSITORIES = ["https://libraries.minecraft.net/", "https://repo1.maven.org/maven2/"];
+
+function mavenRepositories(name: string): string[] {
+  const repositories = MAVEN_REPOSITORIES.filter(([prefix]) => name.startsWith(prefix)).map(([, url]) => url);
+  return [...new Set([...repositories, ...FALLBACK_REPOSITORIES])];
+}
+
+/** Every place a library may download from, in preference order. */
+export function libraryArtifacts(library: Library): Artifact[] {
   const recorded = library.downloads?.artifact;
   if (recorded?.url) {
-    return {
-      url: recorded.url,
-      path: recorded.path ?? libraryArtifactPath(library) ?? undefined,
-      sha1: recorded.sha1,
-      size: recorded.size,
-    };
+    return [
+      {
+        url: recorded.url,
+        path: recorded.path ?? libraryArtifactPath(library) ?? undefined,
+        sha1: recorded.sha1,
+        size: recorded.size,
+      },
+    ];
   }
   const path = libraryArtifactPath(library);
-  if (!path || !library.url) return null;
-  return { url: `${library.url.replace(/\/+$/, "")}/${path}`, path, sha1: library.sha1, size: library.size };
+  if (!path) return [];
+  const repositories = library.url ? [library.url] : mavenRepositories(library.name);
+  return repositories.map((repository) => ({
+    url: `${repository.replace(/\/+$/, "")}/${path}`,
+    path,
+    sha1: library.sha1,
+    size: library.size,
+  }));
+}
+
+/** A library's download, from its recorded artifact or its Maven repository and name. */
+export function libraryArtifact(library: Library): Artifact | null {
+  return libraryArtifacts(library)[0] ?? null;
 }
 
 /** The vanilla version with the loader's main class, arguments and libraries. */

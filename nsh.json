@@ -38,7 +38,10 @@
         "launchermeta.mojang.com",
         "piston-data.mojang.com",
         "libraries.minecraft.net",
-        "resources.download.minecraft.net"
+        "resources.download.minecraft.net",
+        "repo1.maven.org",
+        "maven.minecraftforge.net",
+        "maven.neoforged.net"
       ]
     },
     "openUrl": {
