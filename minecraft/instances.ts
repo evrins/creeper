@@ -1,5 +1,6 @@
 import fs from "fs/promises";
 import os from "os";
+import process from "process";
 import { readModpackRecord } from "../modpack-record";
 import { clearJarInfoForInstance, isModName, MOD_EXTENSION, MODS_DIRECTORY } from "./mods";
 import { allowed, BASE_FEATURES, libraryArtifactPath, platformDir } from "./rules";
@@ -9,8 +10,11 @@ import type { Instance, Player, SjmclConfig, VersionJson } from "./types";
 export const SJMCL_ROOT = `${os.homedir()}/Library/Application Support/SJMCL`;
 export const MINECRAFT_ROOT = `${SJMCL_ROOT}/minecraft`;
 
-/** The default game root: the SJMCL installation's own `minecraft` folder. */
-export const DEFAULT_GAME_ROOT = MINECRAFT_ROOT;
+/** Creeper's own data directory; the host reports it, headless hosts fall back to the macOS path for nsh.json's id. */
+const APP_DATA_ROOT = process.dataDir ?? `${os.homedir()}/Library/Application Support/hu.evrins.creeper`;
+
+/** The default game root: Creeper's own `minecraft` folder. */
+export const DEFAULT_GAME_ROOT = `${APP_DATA_ROOT}/minecraft`;
 
 export function inDirectory(path: string, name: string): string {
   return path.endsWith("/") ? `${path}${name}` : `${path}/${name}`;

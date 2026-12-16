@@ -14,6 +14,7 @@ import {
   discoverInstances,
   formatMemoryMb,
   MIN_HEAP_MB,
+  MINECRAFT_ROOT,
   offlineUuid,
   planLaunch,
   systemMemoryMb,
@@ -24,7 +25,12 @@ import { readModJar } from "./mod-jar";
 import { latestVersions, pickProjectVersion, type ModrinthVersion } from "./modrinth";
 
 async function app() {
-  return open("./App.tsx", { platform: "macos", width: 1160, height: 800 });
+  return open("./App.tsx", {
+    platform: "macos",
+    width: 1160,
+    height: 800,
+    storage: { "creeper.gameDirs": JSON.stringify([MINECRAFT_ROOT]) },
+  });
 }
 
 async function removeTree(path: string): Promise<void> {
@@ -158,7 +164,7 @@ test("switches instances and reuses their offline profile", async () => {
 });
 
 test("plans an offline launch that reuses SJMCL's libraries", async () => {
-  const instances = await discoverInstances();
+  const instances = await discoverInstances([MINECRAFT_ROOT]);
   expect(instances.length).toBeGreaterThan(1);
   const instance = instances.find((entry) => entry.folder === "Fabulously Optimized")!;
   expect(instance).toBeDefined();
@@ -204,7 +210,7 @@ test("plans an offline launch that reuses SJMCL's libraries", async () => {
   expect(classpath).toContain("Fabulously Optimized.jar");
   expect(classpath).toContain("libraries/net/fabricmc/fabric-loader");
   expect(args[args.length - 1]).not.toContain("${");
-  expect(await discoverInstances([DEFAULT_GAME_ROOT, `${DEFAULT_GAME_ROOT}/`])).toHaveLength(instances.length);
+  expect(await discoverInstances([MINECRAFT_ROOT, `${MINECRAFT_ROOT}/`])).toHaveLength(instances.length);
   expect(await discoverInstances(["/definitely/not/a/game"])).toEqual([]);
 });
 
@@ -213,14 +219,14 @@ test("searches every saved game directory", async () => {
     platform: "macos",
     width: 1160,
     height: 800,
-    storage: { "creeper.gameDirs": JSON.stringify([DEFAULT_GAME_ROOT, "/nope"]) },
+    storage: { "creeper.gameDirs": JSON.stringify([MINECRAFT_ROOT, "/nope"]) },
   });
   await screen.waitFor("text:Fabulously Optimized");
   await screen.press("id:settings");
   await screen.waitFor("id:settings-scroll");
   await screen.scroll("id:settings-scroll", 500);
   await screen.waitFor("id:game-dir");
-  expect(screen.texts()).toContain(DEFAULT_GAME_ROOT);
+  expect(screen.texts()).toContain(MINECRAFT_ROOT);
   expect(screen.texts()).toContain("/nope");
 });
 
@@ -255,6 +261,7 @@ test("removes accounts and falls back to another", async () => {
     width: 1160,
     height: 800,
     storage: {
+      "creeper.gameDirs": JSON.stringify([MINECRAFT_ROOT]),
       "creeper.accounts": JSON.stringify(["marcille", "Alex"]),
       "creeper.account": "Alex",
     },
@@ -278,6 +285,7 @@ test("signs in a Microsoft account by device code", async () => {
     platform: "macos",
     width: 1160,
     height: 800,
+    storage: { "creeper.gameDirs": JSON.stringify([MINECRAFT_ROOT]) },
     network: microsoftNetwork(),
   });
   await screen.waitFor("id:account:marcille");
@@ -301,7 +309,7 @@ test("signs in a Microsoft account by device code", async () => {
 });
 
 test("adds and removes game directories", async () => {
-  const screen = await app();
+  const screen = await open("./App.tsx", { platform: "macos", width: 1160, height: 800 });
   await screen.press("id:settings");
   await screen.waitFor("id:settings-scroll");
   await screen.scroll("id:settings-scroll", 500);
@@ -318,9 +326,9 @@ test("adds and removes game directories", async () => {
   await screen.waitUntil(() => screen.texts().includes("尚未添加目录，将不会显示实例。"));
 
   await screen.clear("id:game-dir");
-  await screen.type("id:game-dir", DEFAULT_GAME_ROOT);
+  await screen.type("id:game-dir", MINECRAFT_ROOT);
   await screen.press("id:game-dir-add");
-  await screen.waitUntil(() => screen.storage()["creeper.gameDirs"] === JSON.stringify([DEFAULT_GAME_ROOT]));
+  await screen.waitUntil(() => screen.storage()["creeper.gameDirs"] === JSON.stringify([MINECRAFT_ROOT]));
   await screen.press("id:settings-back");
   await screen.waitFor("text:Fabulously Optimized");
 });

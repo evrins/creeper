@@ -512,9 +512,9 @@ function App() {
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 10 }}>
             <CreeperFace size={56} />
             <Text style={{ fontSize: 17, fontWeight: 600, color: token("foreground") }}>
-              {error() ? "读取实例失败" : loading() ? "正在读取 SJMCL 实例…" : "没有可用的实例"}
+              {error() ? "读取实例失败" : loading() ? "正在读取游戏实例…" : "没有可用的实例"}
             </Text>
-            <Text style={{ fontSize: 12, color: token("muted-foreground") }}>{error() ?? "/Library/Application Support/SJMCL/minecraft/versions"}</Text>
+            <Text style={{ fontSize: 12, color: token("muted-foreground") }}>{error() ?? `${DEFAULT_GAME_ROOT}/versions`}</Text>
             <View
               testID="install-empty"
               role="button"
