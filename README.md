@@ -42,7 +42,8 @@ CURSEFORGE_API_KEY=your-key
 ## 说明
 
 - 默认游戏目录为本应用的数据目录：`~/Library/Application Support/hu.evrins.creeper/minecraft`（其中的 `versions` 为实例目录）。可在设置中添加其他游戏目录，例如 SJMCL 的 `~/Library/Application Support/SJMCL/minecraft`。
-- 本项目处于早期阶段（`0.1.0`），仅针对 macOS 路径与宿主做了适配。
+- 下载、校验与 zip/jar 解压由 `ext/creeper-native` 的 Rust 原生模块完成：流式写盘并边下边校验哈希，不受 JS 运行时单次写入 8 MiB 的限制，大整合包、存档与模组可直接安装；内存查询与打开实例目录支持 macOS、Windows 和 Linux。
+- 本项目处于早期阶段（`0.1.0`），主要在 macOS 上开发与测试。
 
 ## 致谢
 

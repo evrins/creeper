@@ -1,10 +1,12 @@
 // CurseForge modpack archives: `manifest.json` lists project/file ids and an
 // overrides folder, unlike Modrinth's `modrinth.index.json`.
-import { entryName, readZip, relativePath, type ZipEntry } from "../archive";
+import fs from "fs/promises";
+import { zipExtract, zipNames, zipReadEntries } from "creeper-native";
+import { entryName, relativePath } from "../archive";
 import { fetchVersionManifest, installGame, type ModLoader } from "../install";
 import { readModpackRecord, writeModpackRecord, type ModpackRecord } from "../modpack-record";
-import { download, inPool, loaderOf, record, text, writeRelative } from "../modrinth/api";
-import { removeManagedFile } from "../modrinth/modpacks";
+import { downloadTo, inPool, loaderOf, record, text } from "../modrinth/api";
+import { packArchivePath, removeManagedFile } from "../modrinth/modpacks";
 import type {
   InstalledModpackInstance,
   ModpackFilesOptions,
@@ -18,7 +20,7 @@ import type {
 import { curseForgeFile } from "./api";
 
 interface ParsedCurseForgeModpack {
-  entries: ZipEntry[];
+  archivePath: string;
   manifest: Record<string, unknown>;
   gameVersion: string;
   loader: ModLoader | null;
@@ -41,12 +43,13 @@ function parseLoaderId(id: string): ModLoader | null {
   return null;
 }
 
-/** A CurseForge modpack archive's entries and manifest. */
-export function parseCurseForgeModpack(pack: Uint8Array): ParsedCurseForgeModpack {
-  const entries = readZip(pack);
-  const manifestEntry =
-    entries.find((entry) => entry.name === "manifest.json") ??
-    entries.find((entry) => entry.name.endsWith("/manifest.json"));
+/** A CurseForge modpack archive's path and manifest. */
+export function parseCurseForgeModpack(archivePath: string): ParsedCurseForgeModpack {
+  const names = zipNames(archivePath);
+  const manifestName =
+    names.find((name) => name === "manifest.json") ?? names.find((name) => name.endsWith("/manifest.json"));
+  if (!manifestName) throw new Error("整合包缺少 manifest.json");
+  const manifestEntry = zipReadEntries(archivePath, [manifestName]).find((entry) => entry.name === manifestName);
   if (!manifestEntry) throw new Error("整合包缺少 manifest.json");
   const manifest = record(JSON.parse(new TextDecoder().decode(manifestEntry.data)));
   if (!manifest) throw new Error("manifest.json 格式不正确");
@@ -61,7 +64,7 @@ export function parseCurseForgeModpack(pack: Uint8Array): ParsedCurseForgeModpac
     const id = text(primary?.id);
     if (id !== "") loader = parseLoaderId(id);
   }
-  return { entries, manifest, gameVersion, loader };
+  return { archivePath, manifest, gameVersion, loader };
 }
 
 function modpackRecord(
@@ -80,10 +83,10 @@ function modpackRecord(
   };
 }
 
-async function downloadModpack(version: ModrinthVersion): Promise<Uint8Array> {
+async function downloadModpack(version: ModrinthVersion, path: string): Promise<void> {
   const file = version.files.find((entry) => entry.primary) ?? version.files[0];
   if (!file) throw new Error(`整合包 ${version.name} 没有可下载的文件`);
-  return download(file);
+  await downloadTo(file, path);
 }
 
 async function applyCurseForgeModpack(
@@ -106,22 +109,21 @@ async function applyCurseForgeModpack(
     if (!version) throw new Error(`无法读取 CurseForge 文件 ${item.fileId}`);
     const file = version.files.find((entry) => entry.primary) ?? version.files[0];
     if (!file) throw new Error(`CurseForge 文件 ${item.fileId} 没有下载地址`);
-    const bytes = await download(file);
     const relative = relativePath(`mods/${entryName(file.filename)}`);
-    await writeRelative(instancePath, relative, bytes);
+    await downloadTo(file, `${instancePath}/${relative}`);
     paths.add(relative);
   });
 
   const overrides = text(pack.manifest.overrides) || "overrides";
   const prefix = `${overrides.replace(/\/+$/, "")}/`;
-  for (const entry of pack.entries) {
-    if (!entry.name.startsWith(prefix)) continue;
-    const rest = entry.name.slice(prefix.length);
-    if (rest === "" || rest.endsWith("/")) continue;
-    const relative = relativePath(rest);
-    await writeRelative(instancePath, relative, entry.data);
-    paths.add(relative);
-  }
+  const extracted = await zipExtract({
+    path: pack.archivePath,
+    dest: instancePath,
+    prefix,
+    excludePrefixes: [],
+    excludeSuffixes: [],
+  });
+  for (const relative of extracted) paths.add(relative);
   return { count: paths.size, paths: [...paths] };
 }
 
@@ -129,66 +131,84 @@ async function applyCurseForgeModpack(
 export async function installCurseForgeModpackInstance(
   options: ModpackInstanceOptions,
 ): Promise<InstalledModpackInstance> {
-  const pack = parseCurseForgeModpack(await downloadModpack(options.version));
-  const { gameVersion, loader } = pack;
-  if (gameVersion === "") throw new Error("整合包没有指定 Minecraft 版本");
-  const manifest = await fetchVersionManifest(options.signal);
-  const minecraft = manifest.versions.find((entry) => entry.id === gameVersion);
-  if (!minecraft) throw new Error(`Mojang 没有 Minecraft ${gameVersion}`);
-  let files = 0;
-  const installed = await installGame({
-    root: options.root,
-    version: minecraft,
-    name: options.name,
-    loader,
-    signal: options.signal,
-    onProgress: options.onProgress,
-    afterInstall: async (path) => {
-      const applied = await applyCurseForgeModpack(path, pack, options.signal);
-      files = applied.count;
-      await writeModpackRecord(path, modpackRecord(options.project, options.version, applied.paths));
-    },
-  });
-  return {
-    ...installed,
-    gameVersion,
-    loader: loader ? `${loader.type} ${loader.version}` : null,
-    files,
-  };
+  const archivePath = packArchivePath(options.root);
+  try {
+    await downloadModpack(options.version, archivePath);
+    const pack = parseCurseForgeModpack(archivePath);
+    const { gameVersion, loader } = pack;
+    if (gameVersion === "") throw new Error("整合包没有指定 Minecraft 版本");
+    const manifest = await fetchVersionManifest(options.signal);
+    const minecraft = manifest.versions.find((entry) => entry.id === gameVersion);
+    if (!minecraft) throw new Error(`Mojang 没有 Minecraft ${gameVersion}`);
+    let files = 0;
+    const installed = await installGame({
+      root: options.root,
+      version: minecraft,
+      name: options.name,
+      loader,
+      signal: options.signal,
+      onProgress: options.onProgress,
+      afterInstall: async (path) => {
+        const applied = await applyCurseForgeModpack(path, pack, options.signal);
+        files = applied.count;
+        await writeModpackRecord(path, modpackRecord(options.project, options.version, applied.paths));
+      },
+    });
+    return {
+      ...installed,
+      gameVersion,
+      loader: loader ? `${loader.type} ${loader.version}` : null,
+      files,
+    };
+  } finally {
+    await fs.unlink(archivePath).catch(() => undefined);
+  }
 }
 
 /** Writes a CurseForge modpack's files into an existing instance. */
 export async function installCurseForgeModpackFiles(
   options: ModpackFilesOptions,
 ): Promise<ModpackFilesResult> {
-  const pack = parseCurseForgeModpack(await downloadModpack(options.version));
-  const applied = await applyCurseForgeModpack(options.instancePath, pack);
-  await writeModpackRecord(options.instancePath, modpackRecord(options.project, options.version, applied.paths));
-  return applied;
+  const archivePath = packArchivePath(options.instancePath);
+  try {
+    await downloadModpack(options.version, archivePath);
+    const pack = parseCurseForgeModpack(archivePath);
+    const applied = await applyCurseForgeModpack(options.instancePath, pack);
+    await writeModpackRecord(options.instancePath, modpackRecord(options.project, options.version, applied.paths));
+    return applied;
+  } finally {
+    await fs.unlink(archivePath).catch(() => undefined);
+  }
 }
 
 /** Replaces a CurseForge modpack's managed files with a newer version's. */
 export async function updateCurseForgeModpack(options: UpdateModpackOptions): Promise<UpdatedModpack> {
   const previous = await readModpackRecord(options.instancePath);
   if (!previous) throw new Error("该实例没有记录整合包来源，无法更新");
-  const pack = parseCurseForgeModpack(await downloadModpack(options.version));
-  if (pack.gameVersion !== options.gameVersion) {
-    throw new Error(
-      `新版本需要 Minecraft ${pack.gameVersion || "另一个版本"}，与当前实例的 ${options.gameVersion} 不同，请新建实例`,
-    );
+  const archivePath = packArchivePath(options.instancePath);
+  try {
+    await downloadModpack(options.version, archivePath);
+    const pack = parseCurseForgeModpack(archivePath);
+    if (pack.gameVersion !== options.gameVersion) {
+      throw new Error(
+        `新版本需要 Minecraft ${pack.gameVersion || "另一个版本"}，与当前实例的 ${options.gameVersion} 不同，请新建实例`,
+      );
+    }
+    const requiredLoader = pack.loader?.type ?? null;
+    if (requiredLoader !== loaderOf(options.loader)) {
+      const label = pack.loader ? `${pack.loader.type} ${pack.loader.version}` : "原版";
+      throw new Error(`新版本需要 ${label}，与当前实例的 ${options.loader} 不同，请新建实例`);
+    }
+    const applied = await applyCurseForgeModpack(options.instancePath, pack);
+    const fresh = new Set(applied.paths);
+    let removed = 0;
+    for (const path of previous.files) {
+      if (fresh.has(path)) continue;
+      if (await removeManagedFile(options.instancePath, path)) removed++;
+    }
+    await writeModpackRecord(options.instancePath, modpackRecord(options.project, options.version, applied.paths));
+    return { count: applied.count, removed };
+  } finally {
+    await fs.unlink(archivePath).catch(() => undefined);
   }
-  const requiredLoader = pack.loader?.type ?? null;
-  if (requiredLoader !== loaderOf(options.loader)) {
-    const label = pack.loader ? `${pack.loader.type} ${pack.loader.version}` : "原版";
-    throw new Error(`新版本需要 ${label}，与当前实例的 ${options.loader} 不同，请新建实例`);
-  }
-  const applied = await applyCurseForgeModpack(options.instancePath, pack);
-  const fresh = new Set(applied.paths);
-  let removed = 0;
-  for (const path of previous.files) {
-    if (fresh.has(path)) continue;
-    if (await removeManagedFile(options.instancePath, path)) removed++;
-  }
-  await writeModpackRecord(options.instancePath, modpackRecord(options.project, options.version, applied.paths));
-  return { count: applied.count, removed };
 }

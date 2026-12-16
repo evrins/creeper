@@ -980,17 +980,27 @@ test("saves the heap the slider picks", async () => {
 
 /** A stored/deflated zip of regular files: enough for the world and modpack readers. */
 function zipArchive(entries: { name: string; data: Uint8Array }[]): Uint8Array {
+  const crc32 = (data: Uint8Array): number => {
+    let crc = 0xffffffff;
+    for (const byte of data) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  };
   const locals: Uint8Array[] = [];
   const centrals: Uint8Array[] = [];
   let offset = 0;
   for (const entry of entries) {
     const name = new TextEncoder().encode(entry.name);
     const body = new Uint8Array(deflateRawSync(entry.data));
+    const checksum = crc32(entry.data);
     const local = new Uint8Array(30 + name.length + body.length);
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);
     lv.setUint16(4, 20, true);
     lv.setUint16(8, 8, true);
+    lv.setUint32(14, checksum, true);
     lv.setUint32(18, body.length, true);
     lv.setUint32(22, entry.data.length, true);
     lv.setUint16(26, name.length, true);
@@ -1004,6 +1014,7 @@ function zipArchive(entries: { name: string; data: Uint8Array }[]): Uint8Array {
     cv.setUint16(4, 20, true);
     cv.setUint16(6, 20, true);
     cv.setUint16(10, 8, true);
+    cv.setUint32(16, checksum, true);
     cv.setUint32(20, body.length, true);
     cv.setUint32(24, entry.data.length, true);
     cv.setUint16(28, name.length, true);

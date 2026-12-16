@@ -61,14 +61,16 @@
     },
     "process": {
       "execute": [
-        "java",
-        "sysctl",
-        "curl",
-        "open"
+        "java"
       ],
       "env": [
         "CURSEFORGE_API_KEY"
       ]
+    }
+  },
+  "dependencies": {
+    "creeper-native": {
+      "path": "ext/creeper-native"
     }
   }
 }

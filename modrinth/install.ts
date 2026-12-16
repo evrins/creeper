@@ -1,9 +1,9 @@
-import { createHash } from "crypto";
+import { randomUUID } from "crypto";
 import fs from "fs/promises";
-import { entryName, readZip } from "../archive";
-import { MAX_MOD_JAR_BYTES } from "../mod-jar";
-import { download, folderName, projectVersions, readable, versionByFileHash, writeRelative } from "./api";
-import { applyModpack, parseModpack } from "./modpacks";
+import { fileSha1, zipExtract, zipNames } from "creeper-native";
+import { entryName } from "../archive";
+import { downloadTo, folderName, projectVersions, versionByFileHash } from "./api";
+import { applyModpack, packArchivePath, parseModpack } from "./modpacks";
 import type {
   ContentKind,
   InstallOptions,
@@ -31,9 +31,7 @@ export async function updateUserMods(
   const written = new Set<string>();
   for (const mod of mods) {
     try {
-      const info = await fs.stat(mod.path);
-      if (info.size > MAX_MOD_JAR_BYTES) throw new Error(`文件超过 ${readable(MAX_MOD_JAR_BYTES)}，无法读取`);
-      const sha1 = createHash("sha1").update(await fs.readFile(mod.path)).digest("hex");
+      const sha1 = await fileSha1(mod.path);
       const installed = await versionByFileHash(sha1, signal);
       const projectId = installed?.projectId;
       if (!installed || !projectId) {
@@ -67,8 +65,7 @@ export async function updateUserMods(
       if ((target !== mod.path && (await fs.exists(target))) || written.has(target)) {
         throw new Error(`已存在 ${targetName}，未替换`);
       }
-      const bytes = await download(file);
-      await fs.writeFile(target, bytes);
+      await downloadTo(file, target);
       if (target !== mod.path) await fs.unlink(mod.path);
       written.add(target);
       result.updated.push({
@@ -89,24 +86,25 @@ export async function updateUserMods(
 
 async function installWorld(
   instancePath: string,
-  bytes: Uint8Array,
+  archivePath: string,
   project: string,
 ): Promise<{ path: string; count: number; folder: string }> {
-  const entries = readZip(bytes).filter((entry) => !entry.name.startsWith("__MACOSX/") && !entry.name.endsWith(".DS_Store"));
-  const level = entries.find((entry) => entry.name === "level.dat") ?? entries.find((entry) => entry.name.endsWith("/level.dat"));
+  const names = zipNames(archivePath).filter(
+    (name) => !name.startsWith("__MACOSX/") && !name.endsWith(".DS_Store"),
+  );
+  const level = names.find((name) => name === "level.dat") ?? names.find((name) => name.endsWith("/level.dat"));
   if (!level) throw new Error("压缩包中没有 level.dat，无法作为世界安装");
   // A zip of a saved world usually holds one top folder: strip it.
-  const prefix = level.name === "level.dat" ? "" : level.name.slice(0, level.name.length - "level.dat".length);
+  const prefix = level === "level.dat" ? "" : level.slice(0, level.length - "level.dat".length);
   const folder = folderName(project);
-  let count = 0;
-  for (const entry of entries) {
-    if (!entry.name.startsWith(prefix) || entry.name === prefix) continue;
-    const rest = entry.name.slice(prefix.length);
-    if (rest === "" || rest.endsWith("/")) continue;
-    await writeRelative(`${instancePath}/saves/${folder}`, rest, entry.data);
-    count++;
-  }
-  return { path: `${instancePath}/saves/${folder}`, count, folder };
+  const extracted = await zipExtract({
+    path: archivePath,
+    dest: `${instancePath}/saves/${folder}`,
+    prefix: prefix === "" ? null : prefix,
+    excludePrefixes: ["__MACOSX/"],
+    excludeSuffixes: [".DS_Store"],
+  });
+  return { path: `${instancePath}/saves/${folder}`, count: extracted.length, folder };
 }
 
 const TARGETS: Record<Exclude<ContentKind, "modpack" | "world" | "datapack">, string> = {
@@ -132,10 +130,15 @@ export async function installProjectVersion(
       }
     }
   }
-  const bytes = await download(file);
   if (kind === "modpack") {
-    const applied = await applyModpack(instancePath, parseModpack(bytes));
-    return { count: applied.count, path: instancePath, files: applied.paths };
+    const archivePath = packArchivePath(instancePath);
+    try {
+      await downloadTo(file, archivePath);
+      const applied = await applyModpack(instancePath, parseModpack(archivePath));
+      return { count: applied.count, path: instancePath, files: applied.paths };
+    } finally {
+      await fs.unlink(archivePath).catch(() => undefined);
+    }
   }
   const name = entryName(file.filename);
   if (name === "") throw new Error(`版本 ${version.versionNumber} 的文件没有名称`);
@@ -143,23 +146,28 @@ export async function installProjectVersion(
     // Worldgen ships as a mod jar; a zip is a saved world, else a datapack.
     if (name.toLowerCase().endsWith(".jar")) {
       const directory = `${instancePath}/mods`;
-      await fs.mkdir(directory, { recursive: true });
-      await fs.writeFile(`${directory}/${name}`, bytes);
+      await downloadTo(file, `${directory}/${name}`);
       return { count: 1, path: directory, files: [`mods/${name}`] };
     }
-    const entries = readZip(bytes);
-    if (entries.some((entry) => entry.name === "level.dat" || entry.name.endsWith("/level.dat"))) {
-      const world = await installWorld(instancePath, bytes, options.folder || name.replace(/\.zip$/i, ""));
-      return { count: world.count, path: world.path, files: [`saves/${world.folder}`] };
+    const temporary = `${instancePath}/.creeper-download-${randomUUID()}.zip`;
+    try {
+      await downloadTo(file, temporary);
+      const names = zipNames(temporary);
+      if (names.some((entry) => entry === "level.dat" || entry.endsWith("/level.dat"))) {
+        const world = await installWorld(instancePath, temporary, options.folder || name.replace(/\.zip$/i, ""));
+        return { count: world.count, path: world.path, files: [`saves/${world.folder}`] };
+      }
+      const world = options.world ?? "";
+      if (world === "" || world.includes("/") || world === "." || world === "..") {
+        throw new Error(`${name} 是数据包，请选择要安装的世界`);
+      }
+      const directory = `${instancePath}/saves/${world}/datapacks`;
+      await fs.mkdir(directory, { recursive: true });
+      await fs.rename(temporary, `${directory}/${name}`);
+      return { count: 1, path: directory, files: [`saves/${world}/datapacks/${name}`] };
+    } finally {
+      await fs.unlink(temporary).catch(() => undefined);
     }
-    const world = options.world ?? "";
-    if (world === "" || world.includes("/") || world === "." || world === "..") {
-      throw new Error(`${name} 是数据包，请选择要安装的世界`);
-    }
-    const directory = `${instancePath}/saves/${world}/datapacks`;
-    await fs.mkdir(directory, { recursive: true });
-    await fs.writeFile(`${directory}/${name}`, bytes);
-    return { count: 1, path: directory, files: [`saves/${world}/datapacks/${name}`] };
   }
   if (kind === "datapack") {
     if (!name.toLowerCase().endsWith(".zip")) throw new Error(`${name} 不是数据包 zip`);
@@ -169,12 +177,12 @@ export async function installProjectVersion(
     }
     const directory = `${instancePath}/saves/${world}/datapacks`;
     await fs.mkdir(directory, { recursive: true });
-    await fs.writeFile(`${directory}/${name}`, bytes);
+    await downloadTo(file, `${directory}/${name}`);
     return { count: 1, path: directory, files: [`saves/${world}/datapacks/${name}`] };
   }
   const directory = `${instancePath}/${TARGETS[kind]}`;
   await fs.mkdir(directory, { recursive: true });
-  await fs.writeFile(`${directory}/${name}`, bytes);
+  await downloadTo(file, `${directory}/${name}`);
   return { count: 1, path: directory, files: [`${TARGETS[kind]}/${name}`] };
 }
 

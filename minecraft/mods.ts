@@ -1,5 +1,5 @@
 import fs from "fs/promises";
-import { MAX_MOD_JAR_BYTES, readModJar, type ModJarInfo } from "../mod-jar";
+import { readModJarFile, type ModJarInfo } from "../mod-jar";
 import type { ModEntry, ModFile } from "./types";
 
 export const MODS_DIRECTORY = "mods";
@@ -36,12 +36,10 @@ async function readJarInfo(path: string, size: number, modifiedMs: number, fallb
   const cached = JAR_INFO.get(path);
   if (cached && cached.size === size && cached.modifiedMs === modifiedMs) return cached.info;
   let info: ModJarInfo = { title: fallbackTitle, version: null, iconUrl: null, homepageUrl: null };
-  if (size <= MAX_MOD_JAR_BYTES) {
-    try {
-      info = readModJar(await fs.readFile(path), fallbackTitle);
-    } catch {
-      // A jar that cannot be read still runs: keep its file-name title.
-    }
+  try {
+    info = readModJarFile(path, fallbackTitle);
+  } catch {
+    // A jar that cannot be read still runs: keep its file-name title.
   }
   if (JAR_INFO.size >= JAR_INFO_LIMIT) JAR_INFO.clear();
   JAR_INFO.set(path, { size, modifiedMs, info });

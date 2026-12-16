@@ -1,15 +1,10 @@
-import { createHash } from "crypto";
-import fs from "fs/promises";
-import process from "process";
-import { MAX_WRITE_BYTES } from "../archive";
+import { downloadFile as nativeDownloadFile, downloadFiles as nativeDownloadFiles } from "creeper-native";
 import type { Artifact } from "../minecraft";
 import type { MinecraftVersion, VersionManifest } from "./types";
 
 const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const ASSET_OBJECTS_URL = "https://resources.download.minecraft.net";
 const DOWNLOAD_CONCURRENCY = 6;
-/** `fs.readFile`, used only to check a finished download's hash. */
-const MAX_READ_BYTES = 64 * 1024 * 1024;
 
 export function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -68,61 +63,31 @@ export function safePath(path: string): string {
   return normalized;
 }
 
-async function sha1Of(path: string): Promise<string | null> {
-  try {
-    const info = await fs.stat(path);
-    if (info.size > MAX_READ_BYTES) return null;
-    return createHash("sha1").update(await fs.readFile(path)).digest("hex");
-  } catch {
-    return null;
-  }
+export interface DownloadRequest {
+  url: string;
+  path: string;
+  sha1?: string | null;
+  sha512?: string | null;
+  name?: string | null;
+  overwrite?: boolean;
 }
 
 /**
- * Downloads one version file to `path`, unless it is already there. Files past
- * the runtime's write limit go through `curl`, which writes as it reads.
+ * Downloads one version file to `path`, unless it is already there. The
+ * native side streams the bytes to a temporary file and renames it into place
+ * once the hash matches; there is no size limit.
  */
-export async function downloadFile(
-  url: string,
-  path: string,
-  sha1: string | null,
-  size: number,
-  signal?: AbortSignal,
+export async function downloadFile(url: string, path: string, sha1: string | null, _size: number): Promise<void> {
+  const name = url.startsWith("data:") ? (path.split("/").pop() ?? path) : (url.split("/").pop() || (path.split("/").pop() ?? path));
+  await nativeDownloadFile({ url, path, sha1, name });
+}
+
+/** Downloads files with bounded concurrency; an existing file is kept. */
+export async function downloadFiles(
+  files: DownloadRequest[],
+  onProgress?: (done: number, total: number) => void,
 ): Promise<void> {
-  if (await fs.exists(path)) return;
-  await fs.mkdir(path.slice(0, Math.max(0, path.lastIndexOf("/"))), { recursive: true });
-  if (size > MAX_WRITE_BYTES && url.startsWith("https://")) {
-    try {
-      await process.run(
-        "curl",
-        ["-fL", "--silent", "--show-error", "--retry", "2", "-o", path, url],
-        { timeoutMs: 600_000 },
-      );
-    } catch (failure) {
-      await fs.unlink(path).catch(() => undefined);
-      throw failure;
-    }
-    if (sha1) {
-      const actual = await sha1Of(path);
-      if (actual !== null && actual.toLowerCase() !== sha1.toLowerCase()) {
-        await fs.unlink(path).catch(() => undefined);
-        throw new Error(`${path.split("/").pop()} 的 SHA-1 校验不通过`);
-      }
-    }
-    return;
-  }
-  const response = await fetch(url, { signal });
-  if (!response.ok) throw new Error(`下载 ${url.split("/").pop()} 失败（HTTP ${response.status}）`);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  const name = path.split("/").pop() ?? path;
-  if (bytes.byteLength > MAX_WRITE_BYTES) {
-    throw new Error(`${name} 超过运行时单次写入上限，且没有可用的流式下载地址`);
-  }
-  if (sha1) {
-    const actual = createHash("sha1").update(bytes).digest("hex");
-    if (actual.toLowerCase() !== sha1.toLowerCase()) throw new Error(`${name} 的 SHA-1 校验不通过`);
-  }
-  await fs.writeFile(path, bytes);
+  await nativeDownloadFiles(files, DOWNLOAD_CONCURRENCY, onProgress ?? null);
 }
 
 export async function inPool<T>(items: T[], worker: (item: T) => Promise<void>): Promise<void> {

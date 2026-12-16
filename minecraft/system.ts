@@ -1,4 +1,4 @@
-import process from "process";
+import { openFolder as nativeOpenFolder, systemMemoryMb as nativeSystemMemoryMb } from "creeper-native";
 import type { LaunchWindow } from "./types";
 
 /** The smallest heap Java is given, and the step the setting moves by. */
@@ -43,22 +43,12 @@ export function formatMemoryMb(mb: number): string {
 
 /** Opens `path` in the system file manager. */
 export async function openFolder(path: string): Promise<void> {
-  if (process.platform !== "macos") throw new Error("当前系统不支持打开目录");
-  const result = await process.run("open", [path]);
-  if (result.code !== 0) throw new Error(result.stderr.trim() || "无法打开目录");
+  await nativeOpenFolder(path);
 }
 
 /** This machine's total memory in MB; `null` where it cannot be read. */
 export async function systemMemoryMb(): Promise<number | null> {
-  // The launcher only serves SJMCL's macOS installation, whose sysctl knows.
-  if (process.platform !== "macos") return null;
-  try {
-    const { stdout } = await process.run("sysctl", ["-n", "hw.memsize"]);
-    const bytes = Number.parseInt(stdout.trim(), 10);
-    return Number.isSafeInteger(bytes) && bytes > 0 ? Math.round(bytes / 1024 / 1024) : null;
-  } catch {
-    return null;
-  }
+  return nativeSystemMemoryMb();
 }
 
 /**

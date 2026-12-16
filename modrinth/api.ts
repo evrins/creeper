@@ -1,6 +1,4 @@
-import { createHash } from "crypto";
-import fs from "fs/promises";
-import { MAX_WRITE_BYTES, relativePath } from "../archive";
+import { downloadFile as nativeDownloadFile } from "creeper-native";
 import { curseforgeApiKey } from "../curseforge/key";
 import {
   CONTENT_KINDS,
@@ -219,16 +217,8 @@ export function formatDownloads(downloads: number): string {
   return String(downloads);
 }
 
-export function readable(value: number): string {
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-export async function download(file: ModrinthFile): Promise<Uint8Array> {
-  if (file.size > MAX_WRITE_BYTES) {
-    throw new Error(`${file.filename} 为 ${readable(file.size)}，超过运行时单次写入上限 ${readable(MAX_WRITE_BYTES)}`);
-  }
+/** The URL a version file downloads from, resolving CurseForge's redirect when needed. */
+async function downloadUrl(file: ModrinthFile): Promise<string> {
   let url = file.url;
   if (url === "" && file.resolveUrl) {
     const response = await fetch(file.resolveUrl, {
@@ -240,22 +230,23 @@ export async function download(file: ModrinthFile): Promise<Uint8Array> {
     if (url === "") throw new Error(`无法取得 ${file.filename} 的下载地址`);
   }
   if (url === "") throw new Error(`${file.filename} 没有下载地址`);
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`下载 ${file.filename} 失败（HTTP ${response.status}）`);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > MAX_WRITE_BYTES) {
-    throw new Error(`${file.filename} 超过运行时单次写入上限 ${readable(MAX_WRITE_BYTES)}`);
-  }
-  const sha1 = file.hashes.sha1;
-  const sha512 = file.hashes.sha512;
-  if (sha1) {
-    const actual = createHash("sha1").update(bytes).digest("hex");
-    if (actual.toLowerCase() !== sha1.toLowerCase()) throw new Error(`${file.filename} 的 SHA-1 校验不通过`);
-  } else if (sha512) {
-    const actual = createHash("sha512").update(bytes).digest("hex");
-    if (actual.toLowerCase() !== sha512.toLowerCase()) throw new Error(`${file.filename} 的 SHA-512 校验不通过`);
-  }
-  return bytes;
+  return url;
+}
+
+/**
+ * Downloads a version's file to `path`, replacing what is there. The native
+ * side streams it and checks its SHA-1 (else SHA-512) before it lands.
+ */
+export async function downloadTo(file: ModrinthFile, path: string): Promise<void> {
+  const url = await downloadUrl(file);
+  await nativeDownloadFile({
+    url,
+    path,
+    sha1: file.hashes.sha1 ?? null,
+    sha512: file.hashes.sha512 ?? null,
+    name: file.filename,
+    overwrite: true,
+  });
 }
 
 export function folderName(project: string): string {
@@ -266,14 +257,6 @@ export function folderName(project: string): string {
     .replaceAll(":", "-")
     .replace(/^\.+$/, "");
   return cleaned === "" ? `modrinth-${Date.now()}` : cleaned;
-}
-
-export async function writeRelative(base: string, path: string, bytes: Uint8Array): Promise<void> {
-  const relative = relativePath(path);
-  const cut = relative.lastIndexOf("/");
-  const directory = cut < 0 ? base : `${base}/${relative.slice(0, cut)}`;
-  await fs.mkdir(directory, { recursive: true });
-  await fs.writeFile(`${base}/${relative}`, bytes);
 }
 
 export async function inPool<T>(items: T[], worker: (item: T) => Promise<void>): Promise<void> {

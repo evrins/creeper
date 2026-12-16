@@ -1,13 +1,13 @@
 import { randomUUID } from "crypto";
 import fs from "fs/promises";
-import { readZip, relativePath } from "../archive";
+import { zipExtract } from "creeper-native";
 import { instanceNameProblem, nativeKey, platformDir, removeTree, supportedHere, type Artifact, type VersionJson } from "../minecraft";
 import { fetchLoaderProfile, libraryArtifact, mergeVersion } from "./loaders";
 import {
   ASSET_OBJECTS_URL,
   assetObjects,
   downloadFile,
-  inPool,
+  downloadFiles,
   json,
   safePath,
   versionFile,
@@ -61,7 +61,7 @@ export async function installGame(options: InstallGameOptions): Promise<Installe
 
     report("正在下载客户端…");
     const clientName = `${version.jar ?? version.id}.jar`;
-    await downloadFile(client.url!, `${temporary}/${clientName}`, client.sha1 ?? null, client.size ?? 0, options.signal);
+    await downloadFile(client.url!, `${temporary}/${clientName}`, client.sha1 ?? null, client.size ?? 0);
 
     const artifacts: Artifact[] = [];
     const artifactsByPath = new Set<string>();
@@ -94,31 +94,29 @@ export async function installGame(options: InstallGameOptions): Promise<Installe
       }
     }
     const libraries = artifacts.length;
-    let downloaded = 0;
     report("正在下载库文件…", 0, libraries);
-    await inPool(artifacts, async (artifact) => {
-      const relative = safePath(artifact.path!);
-      await downloadFile(
-        artifact.url!,
-        `${root}/libraries/${relative}`,
-        artifact.sha1 ?? null,
-        artifact.size ?? 0,
-        options.signal,
-      );
-      downloaded++;
-      if (downloaded === libraries || downloaded % 16 === 0) report("正在下载库文件…", downloaded, libraries);
-    });
+    await downloadFiles(
+      artifacts.map((artifact) => ({
+        url: artifact.url!,
+        path: `${root}/libraries/${safePath(artifact.path!)}`,
+        sha1: artifact.sha1 ?? null,
+        name: artifact.path!.split("/").pop() ?? artifact.path!,
+      })),
+      (done, total) => {
+        if (done === total || done % 16 === 0) report("正在下载库文件…", done, total);
+      },
+    );
 
     if (nativesToExtract.length > 0) report("正在解压 natives…");
     for (const native of nativesToExtract) {
       const jar = `${root}/libraries/${safePath(native.artifact.path!)}`;
-      const bytes = await fs.readFile(jar);
-      for (const entry of readZip(bytes)) {
-        if (native.exclude.some((prefix) => entry.name.startsWith(prefix))) continue;
-        const relative = relativePath(entry.name);
-        await fs.mkdir(`${natives}/${relative.slice(0, Math.max(0, relative.lastIndexOf("/")))}`, { recursive: true });
-        await fs.writeFile(`${natives}/${relative}`, entry.data);
-      }
+      await zipExtract({
+        path: jar,
+        dest: natives,
+        prefix: null,
+        excludePrefixes: native.exclude,
+        excludeSuffixes: [],
+      });
     }
 
     const index =
@@ -129,33 +127,23 @@ export async function installGame(options: InstallGameOptions): Promise<Installe
     if (typeof indexId !== "string" || indexId === "") throw new Error("版本清单缺少资源索引名称");
     const indexPath = `${root}/assets/indexes/${indexId}.json`;
     if (index.url) {
-      await downloadFile(
-        index.url,
-        indexPath,
-        (index as Artifact).sha1 ?? null,
-        index.size ?? 0,
-        options.signal,
-      );
+      await downloadFile(index.url, indexPath, (index as Artifact).sha1 ?? null, index.size ?? 0);
     } else if (!(await fs.exists(indexPath))) {
       throw new Error(`缺少资源索引 ${indexId}`);
     }
     const objects = assetObjects(await fs.readFile(indexPath, "utf8").then((text) => JSON.parse(text) as unknown));
-    let assets = 0;
     report("正在下载资源文件…", 0, objects.length);
-    await inPool(objects, async (object) => {
-      const path = `${root}/assets/objects/${object.hash.slice(0, 2)}/${object.hash}`;
-      await downloadFile(
-        `${ASSET_OBJECTS_URL}/${object.hash.slice(0, 2)}/${object.hash}`,
-        path,
-        object.hash,
-        object.size,
-        options.signal,
-      );
-      assets++;
-      if (assets === objects.length || assets % 32 === 0) {
-        report("正在下载资源文件…", assets, objects.length);
-      }
-    });
+    await downloadFiles(
+      objects.map((object) => ({
+        url: `${ASSET_OBJECTS_URL}/${object.hash.slice(0, 2)}/${object.hash}`,
+        path: `${root}/assets/objects/${object.hash.slice(0, 2)}/${object.hash}`,
+        sha1: object.hash,
+        name: object.hash,
+      })),
+      (done, total) => {
+        if (done === total || done % 32 === 0) report("正在下载资源文件…", done, total);
+      },
+    );
 
     report("正在写入实例…");
     await fs.writeFile(`${temporary}/${name}.json`, JSON.stringify(installedConfig));
