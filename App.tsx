@@ -1,5 +1,6 @@
 import { computed, effect, mount, resource, signal, Text, token, View, type ScrollRef } from "nsh";
 import { AlertDialog, type AlertDialogResult } from "nsh/base";
+import { Application, Window } from "nsh/desktop";
 import type { ChildProcess } from "process";
 import {
   accountKey,
@@ -64,6 +65,7 @@ function App() {
   const chosenMemory = signal<number | null>(null);
   const chosenWindow = signal<LaunchWindow | null>(null);
   const boot = resource(loadBootData);
+  const windowOpen = signal(true);
 
   // A refetch, after installing something, hides `boot()` while it loads; the
   // page keeps the last data so the instance and its page stay mounted.
@@ -101,6 +103,13 @@ function App() {
     logs.update((previous) => [...previous, line].slice(-500));
     setTimeout(() => logScroll?.scrollToEnd({ animated: false }), 0);
   }
+
+  effect(() => {
+    return Application.on("reopen", () => {
+      windowOpen.set(true);
+      Window.get("main")?.focus();
+    });
+  });
 
   let bootSettingsApplied = false;
   effect(() => {
@@ -362,10 +371,21 @@ function App() {
   }
 
   return (
-    <View
-      style={{
-        flex: 1,
-        flexDirection: "row",
+    <Window
+      id="main"
+      open={windowOpen()}
+      onOpenChange={(event) => {
+        if (!event.open) windowOpen.set(false);
+      }}
+      title="Creeper"
+      defaultSize={{ width: 1160, height: 800 }}
+      defaultPosition="center"
+      titleBar={{ style: "default" }}
+    >
+      <View
+        style={{
+          flex: 1,
+          flexDirection: "row",
         backgroundColor: token("background"),
         backgroundImage: screenTexture(),
         position: "relative",
@@ -517,6 +537,7 @@ function App() {
         )}
       </View>
     </View>
+    </Window>
   );
 }
 

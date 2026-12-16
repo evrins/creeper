@@ -19,6 +19,7 @@
   },
   "capabilities": {
     "homeDir": true,
+    "windows": true,
     "network": {
       "hosts": [
         "api.minecraftservices.com",

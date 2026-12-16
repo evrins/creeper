@@ -136,6 +136,17 @@ test("lists the existing SJMCL instances", async () => {
   await screen.waitUntil(() => screen.accessibility("id:account:marcille")?.selected === true);
 });
 
+test("reopens the main window from the Dock after it closes", async () => {
+  const screen = await app();
+  await screen.waitFor("text:Fabulously Optimized");
+  expect(screen.window("main").state()).not.toBeNull();
+  await screen.window("main").pressClose();
+  expect(screen.window("main").state()).toBeNull();
+  await screen.reopen();
+  await screen.waitFor("text:Fabulously Optimized");
+  expect(screen.window("main").state()).not.toBeNull();
+});
+
 test("switches instances and reuses their offline profile", async () => {
   const screen = await app();
   await screen.waitFor("id:instance:Fabulously Optimized 26.4");
