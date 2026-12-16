@@ -42,6 +42,7 @@ const LOADER_LABELS: Record<string, string> = {
 
 /** CurseForge's ModsSearchSortField and direction for each sort. */
 const SORT_FIELDS: Record<SearchSort, { field: number; order: "asc" | "desc" }> = {
+  relevance: { field: 13, order: "desc" },
   popularity: { field: 2, order: "desc" },
   downloads: { field: 6, order: "desc" },
   name: { field: 4, order: "asc" },
@@ -264,7 +265,7 @@ export async function searchCurseForge(
   params.set("searchFilter", query);
   params.set("index", String(options.offset ?? 0));
   params.set("pageSize", String(SEARCH_LIMIT));
-  const sort = SORT_FIELDS[options.sort ?? "popularity"];
+  const sort = SORT_FIELDS[options.sort ?? "relevance"];
   params.set("sortField", String(sort.field));
   params.set("sortOrder", sort.order);
   if (kind === "mod" && options.loader) {

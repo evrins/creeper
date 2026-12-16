@@ -2,8 +2,8 @@ import type { InstalledGame, InstallProgress, ModLoader } from "../install";
 
 export type ContentSource = "modrinth" | "curseforge";
 
-/** How discovery lists content: heat, downloads, title, update, or creation time. */
-export type SearchSort = "popularity" | "downloads" | "name" | "updated" | "created";
+/** How discovery lists content: relevance, heat, downloads, title, update, or creation time. */
+export type SearchSort = "relevance" | "popularity" | "downloads" | "name" | "updated" | "created";
 
 export type ContentKind = "modpack" | "mod" | "world" | "resourcepack" | "shader" | "datapack";
 
@@ -87,11 +87,12 @@ export interface SearchOptions {
   offset?: number;
   /** The mod loader a mod search must match, as `loaderOf` names it; `null` does not filter. */
   loader?: string | null;
-  /** How the source orders the results; popularity (relevance) when omitted. */
+  /** How the source orders the results; relevance when omitted. */
   sort?: SearchSort;
 }
 
 export const SEARCH_SORTS: { sort: SearchSort; label: string }[] = [
+  { sort: "relevance", label: "关联度" },
   { sort: "downloads", label: "下载量" },
   { sort: "name", label: "名称" },
   { sort: "updated", label: "更新时间" },

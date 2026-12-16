@@ -21,7 +21,8 @@ const DOWNLOAD_CONCURRENCY = 6;
 
 /** Modrinth's search index for each sort; it has no title order, so name sorts locally. */
 const SEARCH_INDEX: Record<SearchSort, string> = {
-  popularity: "relevance",
+  relevance: "relevance",
+  popularity: "follows",
   downloads: "downloads",
   name: "relevance",
   updated: "updated",
@@ -179,7 +180,7 @@ export async function searchProjects(
   const loader = kind === "mod" ? options.loader ?? null : null;
   if (loader) groups.push([`categories:${loader}`]);
   const facets = JSON.stringify(groups);
-  const index = SEARCH_INDEX[options.sort ?? "popularity"];
+  const index = SEARCH_INDEX[options.sort ?? "relevance"];
   const url =
     `${API}/search?query=${encodeURIComponent(query)}` +
     `&facets=${encodeURIComponent(facets)}&index=${index}&limit=${SEARCH_LIMIT}&offset=${options.offset ?? 0}`;
