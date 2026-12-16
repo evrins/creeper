@@ -33,6 +33,7 @@ import {
   heapMaxMb,
   isGameRoot,
   normalizeGameDir,
+  openFolder,
   removeInstance,
   renameInstance,
   type Instance,
@@ -376,6 +377,18 @@ function App() {
     }
   }
 
+  async function openInstanceDirectory(game: Instance) {
+    try {
+      await openFolder(game.path);
+    } catch (problem) {
+      await AlertDialog.show({
+        title: "无法打开目录",
+        description: message(problem),
+        actions: [{ id: "ok", label: "好", role: "cancel" }],
+      }).catch(() => undefined);
+    }
+  }
+
   async function launch() {
     if (!canLaunch()) return;
     const game = instance();
@@ -549,6 +562,7 @@ function App() {
               modsProblem.set(null);
               modsOpen.set(true);
             }}
+            onOpenDirectory={() => void openInstanceDirectory(instance()!)}
             memoryMb={memory()}
             window={window()}
             status={status()}

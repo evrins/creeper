@@ -63,7 +63,8 @@
       "execute": [
         "java",
         "sysctl",
-        "curl"
+        "curl",
+        "open"
       ],
       "env": [
         "CURSEFORGE_API_KEY"

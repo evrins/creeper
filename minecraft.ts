@@ -25,6 +25,7 @@ export {
   clampHeapMb,
   formatMemoryMb,
   systemMemoryMb,
+  openFolder,
   DEFAULT_WINDOW,
   parseWindowPx,
 } from "./minecraft/system";

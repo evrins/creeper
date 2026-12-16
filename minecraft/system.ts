@@ -41,6 +41,13 @@ export function formatMemoryMb(mb: number): string {
   return Number.isInteger(gb) ? `${gb} GB` : `${gb.toFixed(1)} GB`;
 }
 
+/** Opens `path` in the system file manager. */
+export async function openFolder(path: string): Promise<void> {
+  if (process.platform !== "macos") throw new Error("当前系统不支持打开目录");
+  const result = await process.run("open", [path]);
+  if (result.code !== 0) throw new Error(result.stderr.trim() || "无法打开目录");
+}
+
 /** This machine's total memory in MB; `null` where it cannot be read. */
 export async function systemMemoryMb(): Promise<number | null> {
   // The launcher only serves SJMCL's macOS installation, whose sysctl knows.

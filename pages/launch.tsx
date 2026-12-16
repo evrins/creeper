@@ -12,6 +12,7 @@ export function MainContent(props: {
   onAccount: (key: string) => void;
   onManageAccounts: () => void;
   onManageMods: () => void;
+  onOpenDirectory: () => void;
   memoryMb: number;
   window: LaunchWindow;
   status: Status;
@@ -331,6 +332,24 @@ export function MainContent(props: {
             }}
           >
             <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>管理模组</Text>
+          </View>
+          <View
+            testID="open-instance-dir"
+            role="button"
+            accessibilityLabel={`打开实例目录 ${game().name}`}
+            onPress={props.onOpenDirectory}
+            hoverStyle={{ backgroundColor: token("muted") }}
+            style={{
+              height: 34,
+              borderRadius: corner(9),
+              alignItems: "center",
+              justifyContent: "center",
+              borderWidth: 1,
+              borderColor: token("border"),
+              backgroundColor: token("background"),
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>打开目录</Text>
           </View>
           <View
             testID="delete-instance"
