@@ -1,4 +1,4 @@
-import { computed, effect, openUrl, signal, Text, token, View, type ScrollRef } from "nsh";
+import { computed, linkedSignal, openUrl, signal, Text, token, View, type ScrollRef } from "nsh";
 import { Input } from "nsh/base";
 import { accountKey, type Account } from "../accounts";
 import { formatMemoryMb, formatPlayTime, latestWorldSeed, seedAtlasVersion, type Instance, type LaunchWindow } from "../minecraft";
@@ -31,17 +31,19 @@ export function MainContent(props: {
   const game = computed(() => props.instance);
   const running = computed(() => props.status === "running");
   const failed = computed(() => props.status === "failed");
-  const renaming = signal(false);
-  const renameDraft = signal("");
-  const renameProblem = signal<string | null>(null);
-  const renameSaving = signal(false);
-  const seedProblem = signal<string | null>(null);
-
-  effect(() => {
+  const renaming = linkedSignal(() => {
     void game().path;
-    renaming.set(false);
-    renameProblem.set(null);
-    seedProblem.set(null);
+    return false;
+  });
+  const renameDraft = signal("");
+  const renameProblem = linkedSignal<string | null>(() => {
+    void game().path;
+    return null;
+  });
+  const renameSaving = signal(false);
+  const seedProblem = linkedSignal<string | null>(() => {
+    void game().path;
+    return null;
   });
 
   async function openSeedMap() {

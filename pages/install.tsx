@@ -1,4 +1,4 @@
-import { computed, effect, resource, Scroll, signal, Text, token, View } from "nsh";
+import { computed, resource, Scroll, signal, Text, token, View } from "nsh";
 import { Input } from "nsh/base";
 import { fetchVersionManifest, installGame, type MinecraftVersion } from "../install";
 import { instanceNameProblem } from "../minecraft";
@@ -19,10 +19,14 @@ export function InstallPage(props: {
   onInstalled: (folder: string) => void;
 }) {
   const manifest = resource(async (info) => fetchVersionManifest(info.signal));
-  const chosenRoot = signal(props.defaultRoot);
+  const chosenRootInput = signal(props.defaultRoot);
+  const chosenRoot = computed(() => {
+    const count = props.roots.length;
+    return Math.max(0, Math.min(chosenRootInput(), count - 1));
+  });
   const chosenVersion = signal<string | null>(null);
   const snapshots = signal(false);
-  const draft = signal("");
+  const draftOverride = signal<string | null>(null);
   const phase = signal<string | null>(null);
   const pending = signal(false);
   const problem = signal<string | null>(null);
@@ -36,27 +40,15 @@ export function InstallPage(props: {
     const list = versions();
     return list.find((entry) => entry.id === chosenVersion()) ?? list[0] ?? null;
   });
+  const draft = computed(() => draftOverride() ?? version()?.id ?? "");
   const root = computed(() => props.roots[chosenRoot()] ?? props.roots[0] ?? null);
   const loading = computed(() => manifest.state() === "unresolved" || manifest.state() === "pending");
 
-  let seededVersion = "";
-  effect(() => {
-    const current = version();
-    if (!current) return;
-    const previous = seededVersion;
-    if (draft() === "" || draft() === previous) draft.set(current.id);
-    seededVersion = current.id;
-  });
-
-  effect(() => {
-    const count = props.roots.length;
-    if (chosenRoot() >= count) chosenRoot.set(Math.max(0, count - 1));
-  });
-
   function choose(entry: MinecraftVersion) {
     const previous = version()?.id ?? "";
+    const current = draft();
     chosenVersion.set(entry.id);
-    if (draft() === "" || draft() === previous) draft.set(entry.id);
+    if (current === "" || current === previous) draftOverride.set(null);
     problem.set(null);
     notice.set(null);
   }
@@ -125,7 +117,7 @@ export function InstallPage(props: {
                 role="button"
                 accessibilityLabel={`安装到 ${entry}`}
                 accessibilityState={{ selected: current }}
-                onPress={() => chosenRoot.set(index)}
+                onPress={() => chosenRootInput.set(index)}
                 hoverStyle={{ backgroundColor: token("muted") }}
                 style={{
                   paddingHorizontal: 10,
@@ -154,7 +146,7 @@ export function InstallPage(props: {
           maxLength={64}
           autoCapitalize="none"
           autoCorrect={false}
-          onChange={(event) => draft.set(event.value)}
+          onChange={(event) => draftOverride.set(event.value === "" ? null : event.value)}
           onSubmit={() => void start()}
           style={{
             flex: 1,

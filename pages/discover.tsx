@@ -1,4 +1,4 @@
-import { computed, effect, openUrl, resource, Scroll, signal, Text, token, View } from "nsh";
+import { computed, linkedSignal, openUrl, resource, Scroll, signal, Text, token, View } from "nsh";
 import type { Instance } from "../minecraft";
 import {
   CONTENT_KINDS,
@@ -41,10 +41,21 @@ export function DiscoverPage(props: {
   onInstalled: (folder: string) => void;
 }) {
   const request = signal<SearchRequest>({ source: "modrinth", kind: "modpack", query: "", sort: "relevance", nonce: 0 });
-  const chosenInstance = signal(props.defaultIndex);
+  const kind = computed(() => request().kind);
+  const chosenInstanceInput = signal(props.defaultIndex);
+  const chosenInstance = computed(() => {
+    const count = props.instances.length;
+    return Math.max(0, Math.min(chosenInstanceInput(), count - 1));
+  });
   const currentRoot = props.instances[props.defaultIndex]?.root;
-  const chosenRoot = signal(currentRoot === undefined ? 0 : Math.max(0, props.roots.indexOf(currentRoot)));
-  const creatingInstance = signal(props.instances.length === 0 && props.roots.length > 0);
+  const chosenRootInput = signal(currentRoot === undefined ? 0 : Math.max(0, props.roots.indexOf(currentRoot)));
+  const chosenRoot = computed(() => {
+    const count = props.roots.length;
+    return Math.max(0, Math.min(chosenRootInput(), count - 1));
+  });
+  const creatingInstance = linkedSignal(
+    () => kind() === "modpack" && props.instances.length === 0 && props.roots.length > 0,
+  );
   const target = computed(() =>
     creatingInstance() && request().kind === "modpack"
       ? null
@@ -68,19 +79,6 @@ export function DiscoverPage(props: {
     const instance = target();
     return data && instance && data.path === instance.path ? data.names : [];
   });
-  effect(() => {
-    const count = props.instances.length;
-    if (chosenInstance() >= count) chosenInstance.set(Math.max(0, count - 1));
-  });
-  effect(() => {
-    const count = props.roots.length;
-    if (chosenRoot() >= count) chosenRoot.set(Math.max(0, count - 1));
-    if (count === 0) creatingInstance.set(false);
-  });
-  effect(() => {
-    if (request().kind !== "modpack") creatingInstance.set(false);
-  });
-  const kind = computed(() => request().kind);
   const searchLoader = computed(() => (kind() === "mod" ? loaderOf(target()?.loader ?? "") : null));
   const contentSource = computed(() => request().source);
   const searchSource = computed<SearchSource>(() => ({ request: request(), loader: searchLoader() }));
@@ -174,8 +172,6 @@ export function DiscoverPage(props: {
   function changeKind(next: ContentKind) {
     request.update((previous) => ({ ...previous, kind: next, query: "", nonce: previous.nonce + 1 }));
     draft.set("");
-    if (next !== "modpack") creatingInstance.set(false);
-    if (next === "modpack" && props.instances.length === 0 && props.roots.length > 0) creatingInstance.set(true);
     extra.set(null);
     moreError.set(null);
     notice.set(null);
@@ -312,7 +308,7 @@ export function DiscoverPage(props: {
         world={world()}
         onSelectInstance={(index) => {
           creatingInstance.set(false);
-          chosenInstance.set(index);
+          chosenInstanceInput.set(index);
           moreError.set(null);
         }}
         onToggleNewInstance={() => {
@@ -320,7 +316,7 @@ export function DiscoverPage(props: {
           problem.set(null);
           notice.set(null);
         }}
-        onSelectRoot={(index) => chosenRoot.set(index)}
+        onSelectRoot={(index) => chosenRootInput.set(index)}
         onInstanceDraft={(value) => instanceDraft.set(value)}
         onDraft={(value) => draft.set(value)}
         onSubmitSearch={submitSearch}

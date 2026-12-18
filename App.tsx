@@ -1,4 +1,4 @@
-import { computed, effect, mount, resource, signal, Text, token, View, type ScrollRef } from "nsh";
+import { computed, effect, linkedSignal, mount, resource, signal, Text, token, View, type ScrollRef } from "nsh";
 import { AlertDialog, type AlertDialogResult } from "nsh/base";
 import { Application, Window } from "nsh/desktop";
 import type { ChildProcess } from "process";
@@ -57,25 +57,43 @@ interface InstanceRun {
 const IDLE_RUN: InstanceRun = { status: "idle", logs: [] };
 
 function App() {
-  const selected = signal(0);
-  const accounts = signal<Account[]>([]);
-  const chosenAccountKey = signal<string | null>(null);
+  const selectedFolder = signal<string | null>(null);
   const microsoftLogin = signal<MicrosoftLogin | null>(null);
   const runs = signal<Record<string, InstanceRun>>({});
   const page = signal<Page>("launch");
   const deleting = signal<string | null>(null);
-  const pendingSelectFolder = signal<string | null>(null);
-  const chosenMemory = signal<number | null>(null);
-  const chosenWindow = signal<LaunchWindow | null>(null);
-  const boot = resource(loadBootData);
   const windowOpen = signal(true);
+  let initialSkinApplied = false;
+  const boot = resource(async () => {
+    const data = await loadBootData();
+    if (!initialSkinApplied) {
+      initialSkinApplied = true;
+      applySkin(data.skin);
+    }
+    return data;
+  });
 
+  // The first loaded data seeds the editable settings; later refetches keep
+  // them as the user left them.
+  const initialBoot = computed<BootData | null>((previous) => previous ?? boot() ?? null);
   // A refetch, after installing something, hides `boot()` while it loads; the
   // page keeps the last data so the instance and its page stay mounted.
-  let settledBoot: BootData | null = null;
-  const bootData = computed(() => boot() ?? settledBoot);
+  const bootData = computed<BootData | null>((previous) => boot() ?? previous ?? null);
   const instances = computed(() => bootData()?.instances ?? []);
   const gameDirs = computed(() => bootData()?.gameDirs ?? [DEFAULT_GAME_ROOT]);
+  const accounts = linkedSignal(() => initialBoot()?.accounts ?? []);
+  const chosenAccountKey = linkedSignal(() => initialBoot()?.accountKey ?? null);
+  const chosenMemory = linkedSignal(() => initialBoot()?.memoryMb ?? null);
+  const chosenWindow = linkedSignal(() => initialBoot()?.window ?? null);
+  const selected = computed<number>((previous) => {
+    const list = instances();
+    const folder = selectedFolder();
+    if (folder !== null) {
+      const index = list.findIndex((entry) => entry.folder === folder);
+      if (index >= 0) return index;
+    }
+    return Math.min(previous ?? 0, Math.max(0, list.length - 1));
+  });
   const instance = computed(() => instances()[selected()] ?? null);
   const modsPage = computed(() => page() === "mods" && instance() !== null);
   const resourcePacksPage = computed(() => page() === "resourcepacks" && instance() !== null);
@@ -155,49 +173,18 @@ function App() {
     });
   });
 
-  let bootSettingsApplied = false;
-  effect(() => {
-    const list = instances();
-    if (selected() >= list.length) selected.set(Math.max(0, list.length - 1));
-  });
-
-  let discoverWasOpen = false;
-  effect(() => {
-    const open = page() === "discover";
-    // Leaving the page: its installs changed the instance's mod count.
-    if (discoverWasOpen && !open) boot.refetch();
-    discoverWasOpen = open;
-  });
-
-  effect(() => {
-    const folder = pendingSelectFolder();
-    if (folder === null) return;
-    const index = instances().findIndex((entry) => entry.folder === folder);
-    if (index < 0) return;
-    pendingSelectFolder.set(null);
-    selected.set(index);
-  });
-
   // Switching instances shows that instance's own log, scrolled to its end.
   effect(() => {
     if (!instance()) return;
     scrollLogsToEnd();
   });
 
-  effect(() => {
-    const data = boot();
-    if (!data) return;
-    settledBoot = data;
-    // Once, so edits to accounts and settings are not overwritten by the load.
-    if (!bootSettingsApplied) {
-      bootSettingsApplied = true;
-      accounts.set(data.accounts);
-      chosenAccountKey.set(data.accountKey);
-      if (data.memoryMb !== null) chosenMemory.set(data.memoryMb);
-      if (data.window !== null) chosenWindow.set(data.window);
-      applySkin(data.skin);
-    }
-  });
+  function showPage(next: Page) {
+    // Leaving discover: its installs changed the instance's mod count.
+    const leavingDiscover = page() === "discover" && next !== "discover";
+    page.set(next);
+    if (leavingDiscover) boot.refetch();
+  }
 
   function setMemory(mb: number) {
     chosenMemory.set(clampHeapMb(mb, totalMemoryMb()));
@@ -308,8 +295,9 @@ function App() {
   }
 
   function select(index: number) {
-    selected.set(index);
-    page.set("launch");
+    const entry = instances()[index];
+    if (entry) selectedFolder.set(entry.folder);
+    showPage("launch");
   }
 
   function stop() {
@@ -333,7 +321,7 @@ function App() {
         next[renamed.path] = run;
         return next;
       });
-      pendingSelectFolder.set(renamed.folder);
+      selectedFolder.set(renamed.folder);
       boot.refetch();
       return null;
     } catch (problem) {
@@ -420,14 +408,13 @@ function App() {
               const playTimeMs = await addPlayTime(game, Date.now() - startedAt);
               const data = bootData();
               if (!data) return;
-              const shown = data.instances[selected()]?.path;
+              const shown = data.instances[selected()]?.folder;
               const sorted = data.instances
                 .map((entry) => (entry.path === game.path ? { ...entry, playTimeMs } : entry))
                 .sort(compareInstances);
               boot.mutate({ ...data, instances: sorted });
               // The list reorders by play time; keep the instance the user sees.
-              const index = sorted.findIndex((entry) => entry.path === shown);
-              if (index >= 0) selected.set(index);
+              if (shown !== undefined) selectedFolder.set(shown);
             } catch (problem) {
               push(path, `保存游玩时长失败：${message(problem)}`);
             }
@@ -465,23 +452,23 @@ function App() {
       {activeSkin() === "jolicraft" ? <GrassBlockBackground /> : null}
       <Sidebar
         page={page()}
-        onInstall={() => page.set("install")}
+        onInstall={() => showPage("install")}
         instances={instances()}
         selected={selected()}
         onSelect={select}
         loading={loading()}
         error={error()}
-        onSettings={() => page.set("settings")}
-        onDiscover={() => page.set("discover")}
+        onSettings={() => showPage("settings")}
+        onDiscover={() => showPage("discover")}
       />
       <View style={{ flex: 1, minWidth: 0, position: "relative", zIndex: 1 }}>
         {page() === "install" ? (
           <InstallPage
             roots={gameDirs()}
             defaultRoot={Math.max(0, gameDirs().indexOf(instance()?.root ?? ""))}
-            onBack={() => page.set("launch")}
+            onBack={() => showPage("launch")}
             onInstalled={(folder) => {
-              pendingSelectFolder.set(folder);
+              selectedFolder.set(folder);
               boot.refetch();
             }}
           />
@@ -509,29 +496,29 @@ function App() {
             onWindow={setWindow}
             skin={activeSkin()}
             onSkin={setSkin}
-            onBack={() => page.set("launch")}
+            onBack={() => showPage("launch")}
           />
         ) : page() === "discover" ? (
           <DiscoverPage
             instances={instances()}
             roots={gameDirs()}
             defaultIndex={selected()}
-            onBack={() => page.set("launch")}
+            onBack={() => showPage("launch")}
             onInstalled={(folder) => {
-              pendingSelectFolder.set(folder);
+              selectedFolder.set(folder);
               boot.refetch();
             }}
           />
         ) : modsPage() ? (
           <ModsPage
             instance={instance()!}
-            onBack={() => page.set("launch")}
+            onBack={() => showPage("launch")}
             onChanged={() => boot.refetch()}
           />
         ) : resourcePacksPage() ? (
           <ResourcePacksPage
             instance={instance()!}
-            onBack={() => page.set("launch")}
+            onBack={() => showPage("launch")}
             onChanged={() => boot.refetch()}
           />
         ) : instancePage() ? (
@@ -540,9 +527,9 @@ function App() {
             accounts={accounts()}
             accountKey={selectedAccountKey()}
             onAccount={selectAccount}
-            onManageAccounts={() => page.set("settings")}
-            onManageMods={() => page.set("mods")}
-            onManageResourcePacks={() => page.set("resourcepacks")}
+            onManageAccounts={() => showPage("settings")}
+            onManageMods={() => showPage("mods")}
+            onManageResourcePacks={() => showPage("resourcepacks")}
             onOpenDirectory={() => void openInstanceDirectory(instance()!)}
             memoryMb={memory()}
             window={window()}
@@ -572,7 +559,7 @@ function App() {
               testID="install-empty"
               label="安装游戏实例"
               variant="primary"
-              onPress={() => page.set("install")}
+              onPress={() => showPage("install")}
               style={{ height: 38, paddingHorizontal: 18 }}
               textStyle={{ fontSize: 12 }}
             />
