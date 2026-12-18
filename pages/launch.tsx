@@ -1,7 +1,7 @@
-import { computed, effect, signal, Text, token, View, type ScrollRef } from "nsh";
+import { computed, effect, openUrl, signal, Text, token, View, type ScrollRef } from "nsh";
 import { Input } from "nsh/base";
 import { accountKey, type Account } from "../accounts";
-import { formatMemoryMb, formatPlayTime, type Instance, type LaunchWindow } from "../minecraft";
+import { formatMemoryMb, formatPlayTime, latestWorldSeed, seedAtlasVersion, type Instance, type LaunchWindow } from "../minecraft";
 import { corner, monoFont } from "../skin";
 import { ActionButton, Badge, Card, CreeperFace, Dot, InfoRow, LogConsole, StatusPill, type Status } from "../ui";
 
@@ -34,12 +34,35 @@ export function MainContent(props: {
   const renameDraft = signal("");
   const renameProblem = signal<string | null>(null);
   const renameSaving = signal(false);
+  const seedProblem = signal<string | null>(null);
 
   effect(() => {
     void game().path;
     renaming.set(false);
     renameProblem.set(null);
+    seedProblem.set(null);
   });
+
+  async function openSeedMap() {
+    seedProblem.set(null);
+    const version = seedAtlasVersion(game().gameVersion);
+    if (version === null) {
+      seedProblem.set(`暂不支持 Minecraft ${game().gameVersion} 的种子地图`);
+      return;
+    }
+    const seed = await latestWorldSeed(game().path).catch(() => null);
+    if (seed === null) {
+      seedProblem.set("未在实例存档中找到世界种子");
+      return;
+    }
+    const url = `https://mm.metapod.cc/?seed=${seed}&mc=${version}&dim=0&lang=zh`;
+    try {
+      const result = await openUrl(url);
+      if (!result.opened) seedProblem.set(`没有可以打开 ${url} 的应用`);
+    } catch {
+      seedProblem.set("无法打开种子地图");
+    }
+  }
 
   function beginRename() {
     if (!props.canDelete) return;
@@ -289,6 +312,29 @@ export function MainContent(props: {
           >
             <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>打开目录</Text>
           </View>
+          <View
+            testID="open-seed-map"
+            role="button"
+            accessibilityLabel={`打开种子地图 ${game().name}`}
+            onPress={() => void openSeedMap()}
+            hoverStyle={{ backgroundColor: token("muted") }}
+            style={{
+              height: 34,
+              borderRadius: corner(9),
+              alignItems: "center",
+              justifyContent: "center",
+              borderWidth: 1,
+              borderColor: token("border"),
+              backgroundColor: token("background"),
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>种子地图</Text>
+          </View>
+          {seedProblem() ? (
+            <Text testID="seed-map-error" style={{ fontSize: 10, color: token("destructive") }}>
+              {seedProblem()}
+            </Text>
+          ) : null}
           <ActionButton
             testID="delete-instance"
             label={props.deleting ? "正在删除…" : "删除实例"}

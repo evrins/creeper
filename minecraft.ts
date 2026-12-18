@@ -30,3 +30,4 @@ export {
   parseWindowPx,
 } from "./minecraft/system";
 export { offlineUuid, playerUuid, planLaunch, validateInstance } from "./minecraft/launch";
+export { latestWorldSeed, seedAtlasVersion } from "./minecraft/seed";
