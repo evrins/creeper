@@ -151,19 +151,19 @@ export function ActionButton(props: {
   style?: StyleProp<ViewStyle>;
   textStyle?: { fontSize?: number; fontWeight?: 600 | 700 };
 }) {
-  const variant = props.variant ?? "secondary";
-  const disabled = props.disabled ?? false;
-  const primary = variant === "primary";
+  const variant = computed(() => props.variant ?? "secondary");
+  const disabled = computed(() => props.disabled ?? false);
+  const primary = computed(() => variant() === "primary");
   return (
     <View
       testID={props.testID}
       role="button"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
-      accessibilityState={props.disabled !== undefined ? { disabled } : undefined}
+      accessibilityState={props.disabled !== undefined ? { disabled: disabled() } : undefined}
       onPress={() => {
-        if (!disabled) props.onPress();
+        if (!disabled()) props.onPress();
       }}
-      hoverStyle={disabled ? undefined : { backgroundColor: primary ? token("ring") : token("muted") }}
+      hoverStyle={disabled() ? undefined : { backgroundColor: primary() ? token("ring") : token("muted") }}
       style={[
         {
           height: 34,
@@ -171,11 +171,11 @@ export function ActionButton(props: {
           borderRadius: corner(9),
           alignItems: "center",
           justifyContent: "center",
-          borderWidth: primary ? 0 : 1,
+          borderWidth: primary() ? 0 : 1,
           borderColor: token("border"),
-          backgroundColor: primary ? token("primary") : token("background"),
-          boxShadow: primary ? buttonShadow() : undefined,
-          opacity: disabled ? 0.45 : 1,
+          backgroundColor: primary() ? token("primary") : token("background"),
+          boxShadow: primary() ? buttonShadow() : undefined,
+          opacity: disabled() ? 0.45 : 1,
         },
         props.style,
       ]}
@@ -183,10 +183,10 @@ export function ActionButton(props: {
       <Text
         style={{
           fontSize: props.textStyle?.fontSize ?? 11,
-          fontWeight: props.textStyle?.fontWeight ?? (primary ? 700 : 600),
-          color: primary
+          fontWeight: props.textStyle?.fontWeight ?? (primary() ? 700 : 600),
+          color: primary()
             ? token("primary-foreground")
-            : variant === "danger"
+            : variant() === "danger"
               ? token("destructive")
               : token("foreground"),
         }}

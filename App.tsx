@@ -77,6 +77,9 @@ function App() {
   const instances = computed(() => bootData()?.instances ?? []);
   const gameDirs = computed(() => bootData()?.gameDirs ?? [DEFAULT_GAME_ROOT]);
   const instance = computed(() => instances()[selected()] ?? null);
+  const modsPage = computed(() => page() === "mods" && instance() !== null);
+  const resourcePacksPage = computed(() => page() === "resourcepacks" && instance() !== null);
+  const instancePage = computed(() => instance() !== null);
   const currentRun = computed<InstanceRun>(() => {
     const game = instance();
     return (game ? runs()[game.path] : undefined) ?? IDLE_RUN;
@@ -519,19 +522,19 @@ function App() {
               boot.refetch();
             }}
           />
-        ) : instance() && page() === "mods" ? (
+        ) : modsPage() ? (
           <ModsPage
             instance={instance()!}
             onBack={() => page.set("launch")}
             onChanged={() => boot.refetch()}
           />
-        ) : instance() && page() === "resourcepacks" ? (
+        ) : resourcePacksPage() ? (
           <ResourcePacksPage
             instance={instance()!}
             onBack={() => page.set("launch")}
             onChanged={() => boot.refetch()}
           />
-        ) : instance() ? (
+        ) : instancePage() ? (
           <MainContent
             instance={instance()!}
             accounts={accounts()}
