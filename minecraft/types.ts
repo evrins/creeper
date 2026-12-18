@@ -117,6 +117,33 @@ export interface ModFile {
   data: Uint8Array;
 }
 
+/** A resource pack file or folder in an instance's `resourcepacks/` folder. */
+export interface ResourcePackEntry {
+  /** Its file or folder name, as `resourcepacks/` holds it; `.zip.disabled` when off. */
+  name: string;
+  path: string;
+  enabled: boolean;
+  /** A pack folder rather than a `.zip` file. */
+  directory: boolean;
+  size: number;
+  /** When it was last modified, in epoch milliseconds. */
+  modifiedMs: number;
+  /** Its file or folder name without `.zip` or `.disabled`. */
+  title: string;
+  /** The pack's own description from `pack.mcmeta`, else "". */
+  description: string;
+  /** The `pack_format` from `pack.mcmeta`, or `null` when unreported. */
+  packFormat: number | null;
+  /** The pack's `pack.png` as a `data:` URL, or `null` when it ships none. */
+  iconUrl: string | null;
+}
+
+/** A `.zip` resource pack about to be copied into an instance's `resourcepacks/` folder. */
+export interface ResourcePackFile {
+  name: string;
+  data: Uint8Array;
+}
+
 /** Who the game starts as: an offline profile or a Microsoft session. */
 export interface LaunchAccount {
   name: string;

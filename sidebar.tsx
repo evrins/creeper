@@ -47,7 +47,7 @@ function InstanceRow(props: {
   );
 }
 
-export type Page = "launch" | "install" | "settings" | "discover" | "mods";
+export type Page = "launch" | "install" | "settings" | "discover" | "mods" | "resourcepacks";
 
 export function Sidebar(props: {
   instances: Instance[];

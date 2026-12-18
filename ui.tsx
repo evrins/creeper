@@ -283,31 +283,28 @@ export function FeedbackLine(props: {
   progressTestID?: string;
   noticeLines?: number;
 }) {
-  if (props.problem) {
-    return (
-      <Text testID={props.errorTestID} style={{ fontSize: 11, color: token("destructive") }}>
-        {props.problem}
-      </Text>
-    );
-  }
-  if (props.notice) {
-    return (
-      <Text
-        testID={props.noticeTestID}
-        style={{ fontSize: 11, color: token("primary"), numberOfLines: props.noticeLines }}
-      >
-        {props.notice}
-      </Text>
-    );
-  }
-  if (props.phase) {
-    return (
-      <Text testID={props.progressTestID} style={{ fontSize: 10, color: token("muted-foreground") }}>
-        {props.phase}
-      </Text>
-    );
-  }
-  return <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{props.hint}</Text>;
+  return (
+    <>
+      {props.problem ? (
+        <Text testID={props.errorTestID} style={{ fontSize: 11, color: token("destructive") }}>
+          {props.problem}
+        </Text>
+      ) : props.notice ? (
+        <Text
+          testID={props.noticeTestID}
+          style={{ fontSize: 11, color: token("primary"), numberOfLines: props.noticeLines }}
+        >
+          {props.notice}
+        </Text>
+      ) : props.phase ? (
+        <Text testID={props.progressTestID} style={{ fontSize: 10, color: token("muted-foreground") }}>
+          {props.phase}
+        </Text>
+      ) : (
+        <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{props.hint}</Text>
+      )}
+    </>
+  );
 }
 
 export function StatusPill(props: { status: Status }) {

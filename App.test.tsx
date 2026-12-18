@@ -534,6 +534,112 @@ test("manages an instance's mods", async () => {
   }
 });
 
+test("manages an instance's resource packs", async () => {
+  const root = `${os.homedir()}/.creeper-test-packs-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const instance = `${root}/versions/Packs Test`;
+  const encoder = new TextEncoder();
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const pack = (description: string, format: number): Uint8Array =>
+    zipArchive([
+      {
+        name: "pack.mcmeta",
+        data: encoder.encode(JSON.stringify({ pack: { pack_format: format, description } })),
+      },
+      { name: "pack.png", data: png },
+    ]);
+  const alpha = pack("明亮的世界", 15);
+  const beta = pack("Beta Pack", 22);
+  const folderPack = pack("文件夹资源包", 34);
+  try {
+    await fs.mkdir(`${instance}/resourcepacks`, { recursive: true });
+    await fs.writeFile(
+      `${instance}/Packs Test.json`,
+      JSON.stringify({
+        id: "Packs Test",
+        type: "release",
+        mainClass: "net.minecraft.client.main.Main",
+        javaVersion: { majorVersion: 21 },
+        libraries: [],
+        arguments: { game: [], jvm: [] },
+      }),
+    );
+    await fs.writeFile(`${instance}/resourcepacks/Alpha Pack.zip`, alpha);
+    await fs.writeFile(`${instance}/resourcepacks/Beta Pack.zip.disabled`, beta);
+    await fs.mkdir(`${instance}/resourcepacks/Folder Pack`, { recursive: true });
+    await fs.writeFile(`${instance}/resourcepacks/Folder Pack/pack.mcmeta`, encoder.encode(JSON.stringify({ pack: { pack_format: 34, description: "文件夹资源包" } })));
+    await fs.writeFile(`${instance}/resourcepacks/Folder Pack/pack.png`, png);
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+    });
+    await screen.waitFor("text:Packs Test");
+    await screen.press("id:manage-resourcepacks");
+    await screen.waitFor("id:resourcepacks-scroll");
+    await screen.waitFor("text:Alpha Pack");
+    expect(screen.texts()).toContain("Beta Pack");
+    expect(screen.texts()).toContain("Folder Pack");
+    expect(screen.texts()).toContain("明亮的世界");
+    expect(screen.texts()).toContain("· 格式 15");
+    expect(screen.texts()).toContain("已禁用");
+    expect(screen.texts()).toContain("2 / 3 已启用");
+
+    await screen.type("id:resourcepacks-search", "明亮");
+    await screen.waitUntil(() => screen.shows("id:resourcepack:Alpha Pack.zip") && !screen.shows("id:resourcepack:Beta Pack.zip.disabled"));
+    await screen.clear("id:resourcepacks-search");
+    await screen.type("id:resourcepacks-search", "beta");
+    await screen.waitUntil(() => screen.shows("id:resourcepack:Beta Pack.zip.disabled") && !screen.shows("id:resourcepack:Alpha Pack.zip"));
+    await screen.clear("id:resourcepacks-search");
+    await screen.type("id:resourcepacks-search", "zzz");
+    await screen.waitFor("id:resourcepacks-no-matches");
+    await screen.clear("id:resourcepacks-search");
+    await screen.waitUntil(() => screen.shows("id:resourcepack:Alpha Pack.zip") && screen.shows("id:resourcepack:Beta Pack.zip.disabled"));
+
+    await screen.press("id:resourcepack-toggle:Beta Pack.zip.disabled");
+    await screen.waitFor("id:resourcepack-toggle:Beta Pack.zip");
+    expect(await fs.exists(`${instance}/resourcepacks/Beta Pack.zip`)).toBe(true);
+    expect(await fs.exists(`${instance}/resourcepacks/Beta Pack.zip.disabled`)).toBe(false);
+
+    await screen.press("id:resourcepack-toggle:Alpha Pack.zip");
+    await screen.waitFor("id:resourcepack-toggle:Alpha Pack.zip.disabled");
+    expect(await fs.exists(`${instance}/resourcepacks/Alpha Pack.zip.disabled`)).toBe(true);
+    expect(await fs.exists(`${instance}/resourcepacks/Alpha Pack.zip`)).toBe(false);
+
+    await screen.press("id:resourcepack-toggle:Folder Pack");
+    await screen.waitFor("text:1 / 3 已启用");
+    expect(await fs.exists(`${instance}/resourcepacks/Folder Pack/pack.mcmeta.disabled`)).toBe(true);
+    expect(await fs.exists(`${instance}/resourcepacks/Folder Pack/pack.mcmeta`)).toBe(false);
+    await screen.press("id:resourcepack-toggle:Folder Pack");
+    await screen.waitFor("text:2 / 3 已启用");
+    expect(await fs.exists(`${instance}/resourcepacks/Folder Pack/pack.mcmeta`)).toBe(true);
+
+    screen.onDialog(() => "移除");
+    await screen.press("id:resourcepack-remove:Beta Pack.zip");
+    await screen.waitUntil(() => !screen.shows("id:resourcepack:Beta Pack.zip"));
+    expect(await fs.exists(`${instance}/resourcepacks/Beta Pack.zip`)).toBe(false);
+
+    screen.onPick(() => [{ name: "Gamma Pack.zip", data: alpha }]);
+    await screen.press("id:resourcepacks-add");
+    await screen.waitFor("text:Gamma Pack");
+    expect(await fs.readFile(`${instance}/resourcepacks/Gamma Pack.zip`)).toEqual(alpha);
+
+    screen.onPick(() => [{ name: "Gamma Pack.zip", data: beta }]);
+    await screen.press("id:resourcepacks-add");
+    await screen.waitFor("id:resourcepacks-error");
+    expect(screen.texts()).toContain("Gamma Pack.zip 已存在于该实例");
+    expect(await fs.readFile(`${instance}/resourcepacks/Gamma Pack.zip`)).toEqual(alpha);
+
+    await screen.press("id:resourcepacks-back");
+    await screen.waitFor("text:账号启动");
+  } finally {
+    await removeTree(root);
+  }
+});
+
 /** An instance whose pack wrote one mod and whose user installed another. */
 async function groupedModsFixture(): Promise<{
   root: string;

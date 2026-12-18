@@ -43,6 +43,7 @@ import { DiscoverPage } from "./pages/discover";
 import { InstallPage } from "./pages/install";
 import { MainContent } from "./pages/launch";
 import { ModsPage } from "./pages/mods";
+import { ResourcePacksPage } from "./pages/resourcepacks";
 import { SettingsPage, type MicrosoftLogin } from "./pages/settings";
 import { Sidebar, type Page } from "./sidebar";
 import { activeSkin, applySkin, screenTexture, type Skin } from "./skin";
@@ -524,6 +525,12 @@ function App() {
             onBack={() => page.set("launch")}
             onChanged={() => boot.refetch()}
           />
+        ) : instance() && page() === "resourcepacks" ? (
+          <ResourcePacksPage
+            instance={instance()!}
+            onBack={() => page.set("launch")}
+            onChanged={() => boot.refetch()}
+          />
         ) : instance() ? (
           <MainContent
             instance={instance()!}
@@ -532,6 +539,7 @@ function App() {
             onAccount={selectAccount}
             onManageAccounts={() => page.set("settings")}
             onManageMods={() => page.set("mods")}
+            onManageResourcePacks={() => page.set("resourcepacks")}
             onOpenDirectory={() => void openInstanceDirectory(instance()!)}
             memoryMb={memory()}
             window={window()}

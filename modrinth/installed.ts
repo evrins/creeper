@@ -88,8 +88,12 @@ async function exists(path: string): Promise<boolean> {
 
 async function entryExists(instancePath: string, file: string): Promise<boolean> {
   if (await exists(`${instancePath}/${file}`)) return true;
-  // A disabled mod is still installed.
-  if (file.startsWith("mods/") && file.toLowerCase().endsWith(".jar")) {
+  // A disabled mod or resource pack is still installed.
+  const lower = file.toLowerCase();
+  if (
+    (file.startsWith("mods/") && lower.endsWith(".jar")) ||
+    (file.startsWith("resourcepacks/") && lower.endsWith(".zip"))
+  ) {
     return await exists(`${instancePath}/${file}.disabled`);
   }
   return false;

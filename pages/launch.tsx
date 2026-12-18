@@ -12,6 +12,7 @@ export function MainContent(props: {
   onAccount: (key: string) => void;
   onManageAccounts: () => void;
   onManageMods: () => void;
+  onManageResourcePacks: () => void;
   onOpenDirectory: () => void;
   memoryMb: number;
   window: LaunchWindow;
@@ -293,6 +294,24 @@ export function MainContent(props: {
             }}
           >
             <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>管理模组</Text>
+          </View>
+          <View
+            testID="manage-resourcepacks"
+            role="button"
+            accessibilityLabel="管理资源包"
+            onPress={props.onManageResourcePacks}
+            hoverStyle={{ backgroundColor: token("muted") }}
+            style={{
+              height: 34,
+              borderRadius: corner(9),
+              alignItems: "center",
+              justifyContent: "center",
+              borderWidth: 1,
+              borderColor: token("border"),
+              backgroundColor: token("background"),
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>管理资源包</Text>
           </View>
           <View
             testID="open-instance-dir"

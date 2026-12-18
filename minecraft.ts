@@ -18,6 +18,13 @@ export {
 } from "./minecraft/instances";
 export { listMods, setModEnabled, removeMod, installMods, formatModSize } from "./minecraft/mods";
 export {
+  RESOURCEPACKS_DIRECTORY,
+  listResourcePacks,
+  setResourcePackEnabled,
+  removeResourcePack,
+  installResourcePacks,
+} from "./minecraft/resourcepacks";
+export {
   MIN_HEAP_MB,
   HEAP_STEP_MB,
   defaultHeapMb,
