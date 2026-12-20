@@ -4,7 +4,7 @@ import { inDirectory } from "./instances";
 
 /**
  * The `mc` version id 种子图志 (mm.metapod.cc) uses, matching cubiomes'
- * version list: Beta 1.7 = 1 … 26.4 = 36.
+ * version list: Beta 1.7 = 1 … 26.4 = 36, 26.4.1 = 37.
  */
 export function seedAtlasVersion(gameVersion: string): number | null {
   const text = gameVersion.trim().toLowerCase().replace(/^minecraft\s+/, "");
@@ -31,7 +31,10 @@ export function seedAtlasVersion(gameVersion: string): number | null {
     }
     return null;
   }
-  if (major === 26 && minor >= 1 && minor <= 4) return 32 + minor;
+  if (major === 26 && minor >= 1 && minor <= 4) {
+    if (minor === 4 && patch >= 1) return 37;
+    return 32 + minor;
+  }
   return null;
 }
 
