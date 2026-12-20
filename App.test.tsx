@@ -1343,7 +1343,7 @@ async function chooseVersion(screen: App, id: string): Promise<void> {
 }
 
 /** An instance with the launcher metadata discovery reads. */
-async function addDiscoverInstance(root: string, folder: string): Promise<void> {
+async function addDiscoverInstance(root: string, folder: string, gameVersion = "1.21.4"): Promise<void> {
   const instance = `${root}/versions/${folder}`;
   await fs.mkdir(`${instance}/mods`, { recursive: true });
   await fs.writeFile(
@@ -1356,14 +1356,14 @@ async function addDiscoverInstance(root: string, folder: string): Promise<void> 
       libraries: [],
       arguments: { game: [], jvm: [] },
       patches: [
-        { id: "game", version: "1.21.4" },
+        { id: "game", version: gameVersion },
         { id: "fabric", version: "0.16.9" },
       ],
     }),
   );
   await fs.writeFile(
     `${instance}/sjmclcfg.json`,
-    JSON.stringify({ name: folder, version: "1.21.4", modLoader: { loaderType: "fabric", version: "0.16.9" } }),
+    JSON.stringify({ name: folder, version: gameVersion, modLoader: { loaderType: "fabric", version: "0.16.9" } }),
   );
 }
 
@@ -1501,6 +1501,57 @@ test("installs into the instance chosen on the discover page", async () => {
     await screen.waitFor("id:discover-notice");
     expect(await fs.readFile(`${root}/versions/Second Test/mods/sodium.jar`)).toEqual(jar);
     expect(await fs.exists(`${root}/versions/Discover Test/mods/sodium.jar`)).toBe(false);
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("filters mod searches by the selected instance's Minecraft version", async () => {
+  const root = await discoverFixture();
+  await addDiscoverInstance(root, "Older Test", "1.20.1");
+  const searches: URL[] = [];
+  const facetsOf = (url: URL): string[][] => JSON.parse(url.searchParams.get("facets") ?? "[]");
+  const modSearches = () =>
+    searches.filter((url) => facetsOf(url).some((group) => group.length === 1 && group[0] === "project_type:mod"));
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": (request) => {
+          searches.push(new URL(request.url));
+          return { body: { hits: [], total_hits: 0 } };
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.press("id:discover-kind:mod");
+    await screen.waitUntil(() => screen.accessibility("id:discover-kind:mod")?.selected === true);
+    await screen.waitUntil(() => modSearches().length === 1);
+    const first = facetsOf(modSearches()[0]);
+    expect(first).toContainEqual(["versions:1.21.4"]);
+    expect(first).toContainEqual(["categories:fabric"]);
+
+    await screen.press("id:discover-instance:Older Test");
+    await screen.waitUntil(() => screen.accessibility("id:discover-instance:Older Test")?.selected === true);
+    await screen.waitUntil(() => modSearches().length === 2);
+    const second = facetsOf(modSearches()[1]);
+    expect(second).toContainEqual(["versions:1.20.1"]);
+    expect(second).not.toContainEqual(["versions:1.21.4"]);
+
+    await screen.press("id:discover-kind:resourcepack");
+    await screen.waitUntil(() => screen.accessibility("id:discover-kind:resourcepack")?.selected === true);
+    await screen.waitUntil(() =>
+      searches.some((url) => facetsOf(url).some((group) => group.length === 1 && group[0] === "project_type:resourcepack")),
+    );
+    const resourcepack = searches.find((url) =>
+      facetsOf(url).some((group) => group.length === 1 && group[0] === "project_type:resourcepack"),
+    );
+    expect(resourcepack).toBeDefined();
+    expect(facetsOf(resourcepack!).flat().some((facet) => facet.startsWith("versions:"))).toBe(false);
   } finally {
     await removeTree(root);
   }
