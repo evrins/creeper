@@ -41,9 +41,8 @@ import {
 } from "./minecraft";
 import { DiscoverPage } from "./pages/discover";
 import { InstallPage } from "./pages/install";
+import { InstanceSettingsPage } from "./pages/instance-settings";
 import { MainContent } from "./pages/launch";
-import { ModsPage } from "./pages/mods";
-import { ResourcePacksPage } from "./pages/resourcepacks";
 import { SettingsPage, type MicrosoftLogin } from "./pages/settings";
 import { Sidebar, type Page } from "./sidebar";
 import { activeSkin, applySkin, screenTexture, type Skin } from "./skin";
@@ -95,9 +94,8 @@ function App() {
     return Math.min(previous ?? 0, Math.max(0, list.length - 1));
   });
   const instance = computed(() => instances()[selected()] ?? null);
-  const modsPage = computed(() => page() === "mods" && instance() !== null);
-  const resourcePacksPage = computed(() => page() === "resourcepacks" && instance() !== null);
   const instancePage = computed(() => instance() !== null);
+  const instanceSettingsPage = computed(() => page() === "instance-settings" && instance() !== null);
   const currentRun = computed<InstanceRun>(() => {
     const game = instance();
     return (game ? runs()[game.path] : undefined) ?? IDLE_RUN;
@@ -509,17 +507,16 @@ function App() {
               boot.refetch();
             }}
           />
-        ) : modsPage() ? (
-          <ModsPage
+        ) : instanceSettingsPage() ? (
+          <InstanceSettingsPage
             instance={instance()!}
-            onBack={() => showPage("launch")}
+            onOpenDirectory={() => {
+              const game = instance();
+              if (game) void openInstanceDirectory(game);
+            }}
             onChanged={() => boot.refetch()}
-          />
-        ) : resourcePacksPage() ? (
-          <ResourcePacksPage
-            instance={instance()!}
+            onRename={(name) => renameGame(instance()!, name)}
             onBack={() => showPage("launch")}
-            onChanged={() => boot.refetch()}
           />
         ) : instancePage() ? (
           <MainContent
@@ -528,9 +525,7 @@ function App() {
             accountKey={selectedAccountKey()}
             onAccount={selectAccount}
             onManageAccounts={() => showPage("settings")}
-            onManageMods={() => showPage("mods")}
-            onManageResourcePacks={() => showPage("resourcepacks")}
-            onOpenDirectory={() => void openInstanceDirectory(instance()!)}
+            onSettings={() => showPage("instance-settings")}
             memoryMb={memory()}
             window={window()}
             status={status()}
@@ -538,7 +533,6 @@ function App() {
             canDelete={!busy() && deleting() === null}
             deleting={currentDeleting()}
             onDelete={() => void deleteGame(instance()!)}
-            onRename={(name) => renameGame(instance()!, name)}
             logs={logs()}
             onLaunch={launch}
             onStop={stop}

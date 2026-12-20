@@ -400,6 +400,39 @@ test("adds and removes game directories", async () => {
   await screen.waitFor("text:Fabulously Optimized");
 });
 
+test("switches instance settings tabs from the instance page", async () => {
+  const screen = await app();
+  await screen.waitFor("text:账号启动");
+  expect(screen.shows("id:manage-mods")).toBe(false);
+  expect(screen.shows("id:manage-resourcepacks")).toBe(false);
+  expect(screen.shows("id:open-instance-dir")).toBe(false);
+
+  await screen.press("id:instance-settings");
+  await screen.waitFor("id:instance-settings-tabs");
+  await screen.waitFor("id:instance-rename-card");
+  expect(screen.texts()).toContain("实例设置");
+  await screen.press("id:instance-settings-tab:mods");
+  await screen.waitFor("id:mods-scroll");
+
+  await screen.press("id:instance-settings-tab:directory");
+  await screen.waitFor("id:instance-settings-directory");
+  expect(screen.shows("id:instance-settings-directory-path")).toBe(true);
+  expect(screen.shows("id:open-instance-dir")).toBe(true);
+  expect(screen.shows("id:mods-scroll")).toBe(false);
+
+  await screen.press("id:instance-settings-tab:resourcepacks");
+  await screen.waitFor("id:resourcepacks-scroll");
+  await screen.press("id:instance-settings-tab:mods");
+  await screen.waitFor("id:mods-scroll");
+  await screen.press("id:instance-settings-back");
+  await screen.waitFor("text:账号启动");
+
+  // 全局设置页保持独立，不再承载实例内容。
+  await screen.press("id:settings");
+  await screen.waitFor("id:settings-scroll");
+  expect(screen.shows("id:instance-settings-tabs")).toBe(false);
+});
+
 test("defaults the heap to this machine's memory", async () => {
   const screen = await app();
   await screen.waitFor("text:账号启动");
@@ -473,7 +506,8 @@ test("manages an instance's mods", async () => {
       storage: { "creeper.gameDirs": JSON.stringify([root]) },
     });
     await screen.waitFor("text:Mods Test");
-    await screen.press("id:manage-mods");
+    await screen.press("id:instance-settings");
+    await screen.press("id:instance-settings-tab:mods");
     await screen.waitFor("id:mods-scroll");
     await screen.waitFor("text:Alpha Mod");
     expect(screen.texts()).toContain("Beta Mod");
@@ -527,7 +561,7 @@ test("manages an instance's mods", async () => {
     expect(screen.texts()).toContain("gamma.jar 已存在于该实例");
     expect(await fs.readFile(`${instance}/mods/gamma.jar`)).toEqual(new Uint8Array([9, 9, 9]));
 
-    await screen.press("id:mods-back");
+    await screen.press("id:instance-settings-back");
     await screen.waitFor("text:账号启动");
   } finally {
     await removeTree(root);
@@ -578,7 +612,8 @@ test("manages an instance's resource packs", async () => {
       storage: { "creeper.gameDirs": JSON.stringify([root]) },
     });
     await screen.waitFor("text:Packs Test");
-    await screen.press("id:manage-resourcepacks");
+    await screen.press("id:instance-settings");
+    await screen.press("id:instance-settings-tab:resourcepacks");
     await screen.waitFor("id:resourcepacks-scroll");
     await screen.waitFor("text:Alpha Pack");
     expect(screen.texts()).toContain("Beta Pack");
@@ -633,7 +668,7 @@ test("manages an instance's resource packs", async () => {
     expect(screen.texts()).toContain("Gamma Pack.zip 已存在于该实例");
     expect(await fs.readFile(`${instance}/resourcepacks/Gamma Pack.zip`)).toEqual(alpha);
 
-    await screen.press("id:resourcepacks-back");
+    await screen.press("id:instance-settings-back");
     await screen.waitFor("text:账号启动");
   } finally {
     await removeTree(root);
@@ -765,7 +800,8 @@ test("updates a modpack's mods and the user's own mods separately", async () => 
       },
     });
     await screen.waitFor("text:Pack Test");
-    await screen.press("id:manage-mods");
+    await screen.press("id:instance-settings");
+    await screen.press("id:instance-settings-tab:mods");
     await screen.waitFor("id:mods-group-pack");
     expect(screen.shows("id:mods-group-pack >> id:mod:alpha.jar")).toBe(true);
     expect(screen.shows("id:mods-group-pack >> id:mod:beta.jar.disabled")).toBe(false);
@@ -844,7 +880,8 @@ test("updating mods removes duplicate copies of the same mod", async () => {
       },
     });
     await screen.waitFor("text:Dup Test");
-    await screen.press("id:manage-mods");
+    await screen.press("id:instance-settings");
+    await screen.press("id:instance-settings-tab:mods");
     await screen.waitFor("id:mods-group-user");
     screen.onDialog(() => "更新");
     await screen.press("id:mods-update-user");
@@ -923,8 +960,7 @@ test("renames an instance's folder and metadata", async () => {
     });
     await screen.waitFor("id:instance:Mods Test");
     await screen.press("id:instance:Mods Test");
-    await screen.waitFor("id:rename-instance");
-    await screen.press("id:rename-instance");
+    await screen.press("id:instance-settings");
     await screen.waitFor("id:rename-input");
 
     await screen.clear("id:rename-input");
@@ -947,8 +983,7 @@ test("renames an instance's folder and metadata", async () => {
     await screen.type("id:rename-input", "renamed test");
     await screen.press("id:rename-save");
     await screen.waitFor("id:instance:renamed test");
-    await screen.press("id:rename-instance");
-    await screen.waitFor("id:rename-input");
+    await screen.waitUntil(() => screen.accessibility("id:instance:renamed test")?.selected === true);
     await screen.clear("id:rename-input");
     await screen.type("id:rename-input", "Renamed Test");
     await screen.press("id:rename-save");

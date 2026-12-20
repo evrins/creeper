@@ -1,9 +1,37 @@
-import { computed, linkedSignal, openUrl, signal, Text, token, View, type ScrollRef } from "nsh";
-import { Input } from "nsh/base";
+import { Canvas, computed, linkedSignal, openUrl, signal, Text, token, View, type ScrollRef } from "nsh";
 import { accountKey, type Account } from "../accounts";
 import { formatMemoryMb, formatPlayTime, latestWorldSeed, seedAtlasVersion, type Instance, type LaunchWindow } from "../minecraft";
 import { corner, monoFont } from "../skin";
 import { ActionButton, Badge, Card, CreeperFace, Dot, InfoRow, LogConsole, StatusPill, type Status } from "../ui";
+
+/** 以主题主色绘制的齿轮图标。 */
+function GearIcon() {
+  return (
+    <Canvas
+      style={{ width: 18, height: 18 }}
+      draw={(cx, size) => {
+        const ink = token("primary");
+        const centerX = size.width / 2;
+        const centerY = size.height / 2;
+        const teeth = 8;
+        cx.strokeStyle = ink;
+        cx.lineCap = "round";
+        cx.lineWidth = 1.8;
+        cx.beginPath();
+        cx.arc(centerX, centerY, 4.4, 0, Math.PI * 2);
+        cx.stroke();
+        cx.lineWidth = 2.6;
+        for (let index = 0; index < teeth; index++) {
+          const angle = (Math.PI * 2 * index) / teeth;
+          cx.beginPath();
+          cx.moveTo(centerX + Math.cos(angle) * 4.6, centerY + Math.sin(angle) * 4.6);
+          cx.lineTo(centerX + Math.cos(angle) * 7.2, centerY + Math.sin(angle) * 7.2);
+          cx.stroke();
+        }
+      }}
+    />
+  );
+}
 
 export function MainContent(props: {
   instance: Instance;
@@ -11,9 +39,7 @@ export function MainContent(props: {
   accountKey: string;
   onAccount: (key: string) => void;
   onManageAccounts: () => void;
-  onManageMods: () => void;
-  onManageResourcePacks: () => void;
-  onOpenDirectory: () => void;
+  onSettings: () => void;
   memoryMb: number;
   window: LaunchWindow;
   status: Status;
@@ -21,7 +47,6 @@ export function MainContent(props: {
   canDelete: boolean;
   deleting: boolean;
   onDelete: () => void;
-  onRename: (name: string) => Promise<string | null>;
   logs: string[];
   onLaunch: () => void;
   onStop: () => void;
@@ -31,16 +56,6 @@ export function MainContent(props: {
   const game = computed(() => props.instance);
   const running = computed(() => props.status === "running");
   const failed = computed(() => props.status === "failed");
-  const renaming = linkedSignal(() => {
-    void game().path;
-    return false;
-  });
-  const renameDraft = signal("");
-  const renameProblem = linkedSignal<string | null>(() => {
-    void game().path;
-    return null;
-  });
-  const renameSaving = signal(false);
   const seedProblem = linkedSignal<string | null>(() => {
     void game().path;
     return null;
@@ -65,31 +80,6 @@ export function MainContent(props: {
     } catch {
       seedProblem.set("无法打开种子地图");
     }
-  }
-
-  function beginRename() {
-    if (!props.canDelete) return;
-    renameDraft.set(game().name);
-    renameProblem.set(null);
-    renaming.set(true);
-  }
-
-  function cancelRename() {
-    renameProblem.set(null);
-    renaming.set(false);
-  }
-
-  async function saveRename() {
-    if (renameSaving()) return;
-    renameSaving.set(true);
-    renameProblem.set(null);
-    const problem = await props.onRename(renameDraft());
-    renameSaving.set(false);
-    if (problem) {
-      renameProblem.set(problem);
-      return;
-    }
-    renaming.set(false);
   }
 
   return (
@@ -211,128 +201,26 @@ export function MainContent(props: {
         <Card style={{ flex: 1, minWidth: 250, padding: 20, gap: 12 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <Text style={{ fontSize: 13, fontWeight: 700, color: token("foreground") }}>实例</Text>
-            {renaming() ? null : (
-              <View
-                testID="rename-instance"
-                role="button"
-                accessibilityLabel={`重命名实例 ${game().name}`}
-                accessibilityState={{ disabled: !props.canDelete }}
-                onPress={beginRename}
-                hoverStyle={props.canDelete ? { backgroundColor: token("muted") } : undefined}
-                style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: corner(6) }}
-              >
-                <Text style={{ fontSize: 10, color: props.canDelete ? token("primary") : token("muted-foreground") }}>重命名</Text>
-              </View>
-            )}
-          </View>
-          {renaming() ? (
-            <View style={{ gap: 8 }}>
-              <Input
-                testID="rename-input"
-                accessibilityLabel="实例名称"
-                value={renameDraft()}
-                maxLength={64}
-                autoFocus
-                selectTextOnFocus
-                autoCapitalize="none"
-                autoCorrect={false}
-                onChange={(event) => renameDraft.set(event.value)}
-                onSubmit={() => void saveRename()}
-                style={{
-                  height: 36,
-                  paddingHorizontal: 10,
-                  fontSize: 12,
-                  borderRadius: corner(8),
-                  borderWidth: 1,
-                  borderColor: token("input"),
-                  backgroundColor: token("background"),
-                  color: token("foreground"),
-                }}
-              />
-              {renameProblem() ? (
-                <Text testID="rename-error" style={{ fontSize: 10, color: token("destructive") }}>
-                  {renameProblem()}
-                </Text>
-              ) : (
-                <Text style={{ fontSize: 10, color: token("muted-foreground") }}>同时修改实例文件夹与启动器记录。</Text>
-              )}
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <ActionButton
-                  testID="rename-save"
-                  label={renameSaving() ? "正在重命名…" : "保存"}
-                  accessibilityLabel="保存实例名称"
-                  variant="primary"
-                  disabled={renameSaving()}
-                  onPress={() => void saveRename()}
-                  style={{ flex: 1 }}
-                />
-                <ActionButton
-                  testID="rename-cancel"
-                  label="取消"
-                  accessibilityLabel="取消重命名"
-                  onPress={cancelRename}
-                  style={{ paddingHorizontal: 12 }}
-                />
-              </View>
+            <View
+              testID="instance-settings"
+              role="button"
+              accessibilityLabel={`实例设置 ${game().name}`}
+              onPress={props.onSettings}
+              hoverStyle={{ backgroundColor: token("muted") }}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: corner(8),
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <GearIcon />
             </View>
-          ) : null}
+          </View>
           <InfoRow label="版本" value={game().gameVersion} />
           <InfoRow label="加载器" value={game().loader} />
           <InfoRow label="模组" value={`${game().mods} 个启用`} />
-          <View
-            testID="manage-mods"
-            role="button"
-            accessibilityLabel="管理模组"
-            onPress={props.onManageMods}
-            hoverStyle={{ backgroundColor: token("muted") }}
-            style={{
-              height: 34,
-              borderRadius: corner(9),
-              alignItems: "center",
-              justifyContent: "center",
-              borderWidth: 1,
-              borderColor: token("border"),
-              backgroundColor: token("background"),
-            }}
-          >
-            <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>管理模组</Text>
-          </View>
-          <View
-            testID="manage-resourcepacks"
-            role="button"
-            accessibilityLabel="管理资源包"
-            onPress={props.onManageResourcePacks}
-            hoverStyle={{ backgroundColor: token("muted") }}
-            style={{
-              height: 34,
-              borderRadius: corner(9),
-              alignItems: "center",
-              justifyContent: "center",
-              borderWidth: 1,
-              borderColor: token("border"),
-              backgroundColor: token("background"),
-            }}
-          >
-            <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>管理资源包</Text>
-          </View>
-          <View
-            testID="open-instance-dir"
-            role="button"
-            accessibilityLabel={`打开实例目录 ${game().name}`}
-            onPress={props.onOpenDirectory}
-            hoverStyle={{ backgroundColor: token("muted") }}
-            style={{
-              height: 34,
-              borderRadius: corner(9),
-              alignItems: "center",
-              justifyContent: "center",
-              borderWidth: 1,
-              borderColor: token("border"),
-              backgroundColor: token("background"),
-            }}
-          >
-            <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>打开目录</Text>
-          </View>
           <View
             testID="open-seed-map"
             role="button"

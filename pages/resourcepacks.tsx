@@ -20,8 +20,8 @@ import {
   type Instance,
   type ResourcePackEntry,
 } from "../minecraft";
-import { corner, panelShadow } from "../skin";
-import { ActionButton, CreeperFace, Dot, EmptyState, formatDay, message, PageHeader } from "../ui";
+import { corner, monoFont, panelShadow } from "../skin";
+import { ActionButton, Badge, CreeperFace, Dot, EmptyState, formatDay, message } from "../ui";
 
 function ResourcePackRow(props: {
   pack: ResourcePackEntry;
@@ -151,7 +151,6 @@ function ResourcePackRow(props: {
 
 export function ResourcePacksPage(props: {
   instance: Instance;
-  onBack: () => void;
   onChanged: () => void;
 }) {
   const packs = resource(
@@ -269,28 +268,35 @@ export function ResourcePacksPage(props: {
   }
 
   return (
-    <View style={{ flex: 1, paddingHorizontal: 30, paddingVertical: 26, gap: 16 }}>
-      <PageHeader
-        backTestID="resourcepacks-back"
-        onBack={props.onBack}
-        icon={<CreeperFace size={40} />}
-        title="资源包"
-        badge={`${enabledCount()} / ${list().length} 已启用`}
-        subtitle={`${props.instance.name} · ${props.instance.path}/resourcepacks`}
-        subtitleMono
-        right={
-          <ActionButton
-            testID="resourcepacks-add"
-            label={pending() === "add" ? "正在导入…" : "添加资源包"}
-            accessibilityLabel="添加资源包"
-            variant="primary"
-            disabled={pending() !== null}
-            onPress={() => void add()}
-            style={{ height: 38, paddingHorizontal: 16 }}
-            textStyle={{ fontSize: 12 }}
-          />
-        }
-      />
+    <View style={{ flex: 1, gap: 14 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Text style={{ fontSize: 18, fontWeight: 700, color: token("foreground") }}>资源包</Text>
+            <Badge>{`${enabledCount()} / ${list().length} 已启用`}</Badge>
+          </View>
+          <Text
+            style={{
+              fontSize: 11,
+              fontFamily: monoFont(),
+              color: token("muted-foreground"),
+              numberOfLines: 1,
+            }}
+          >
+            {`${props.instance.name} · ${props.instance.path}/resourcepacks`}
+          </Text>
+        </View>
+        <ActionButton
+          testID="resourcepacks-add"
+          label={pending() === "add" ? "正在导入…" : "添加资源包"}
+          accessibilityLabel="添加资源包"
+          variant="primary"
+          disabled={pending() !== null}
+          onPress={() => void add()}
+          style={{ height: 38, paddingHorizontal: 16 }}
+          textStyle={{ fontSize: 12 }}
+        />
+      </View>
 
       {list().length > 0 ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

@@ -26,13 +26,12 @@ import {
   type ModrinthVersion,
 } from "../modrinth";
 import { projectVersionsFor, updateModpackFor } from "../sources";
-import { corner } from "../skin";
-import { ActionButton, CreeperFace, EmptyState, message, PageHeader } from "../ui";
+import { corner, monoFont } from "../skin";
+import { ActionButton, Badge, EmptyState, message } from "../ui";
 import { ModGroup } from "./mods/mod-list";
 
 export function ModsPage(props: {
   instance: Instance;
-  onBack: () => void;
   onChanged: () => void;
 }) {
   const mods = resource(
@@ -287,28 +286,35 @@ export function ModsPage(props: {
   }
 
   return (
-    <View style={{ flex: 1, paddingHorizontal: 30, paddingVertical: 26, gap: 16 }}>
-      <PageHeader
-        backTestID="mods-back"
-        onBack={props.onBack}
-        icon={<CreeperFace size={40} />}
-        title="模组"
-        badge={`${enabledCount()} / ${list().length} 已启用`}
-        subtitle={`${props.instance.name} · ${props.instance.path}/mods`}
-        subtitleMono
-        right={
-          <ActionButton
-            testID="mods-add"
-            label={pending() === "add" ? "正在导入…" : "添加模组"}
-            accessibilityLabel="添加模组"
-            variant="primary"
-            disabled={pending() !== null}
-            onPress={() => void add()}
-            style={{ height: 38, paddingHorizontal: 16 }}
-            textStyle={{ fontSize: 12 }}
-          />
-        }
-      />
+    <View style={{ flex: 1, gap: 14 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Text style={{ fontSize: 18, fontWeight: 700, color: token("foreground") }}>模组</Text>
+            <Badge>{`${enabledCount()} / ${list().length} 已启用`}</Badge>
+          </View>
+          <Text
+            style={{
+              fontSize: 11,
+              fontFamily: monoFont(),
+              color: token("muted-foreground"),
+              numberOfLines: 1,
+            }}
+          >
+            {`${props.instance.name} · ${props.instance.path}/mods`}
+          </Text>
+        </View>
+        <ActionButton
+          testID="mods-add"
+          label={pending() === "add" ? "正在导入…" : "添加模组"}
+          accessibilityLabel="添加模组"
+          variant="primary"
+          disabled={pending() !== null}
+          onPress={() => void add()}
+          style={{ height: 38, paddingHorizontal: 16 }}
+          textStyle={{ fontSize: 12 }}
+        />
+      </View>
 
       {list().length > 0 ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
