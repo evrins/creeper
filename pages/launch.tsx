@@ -1,37 +1,10 @@
-import { Canvas, computed, linkedSignal, openUrl, signal, Text, token, View, type ScrollRef } from "nsh";
+import { computed, linkedSignal, openUrl, signal, Text, token, View, type ScrollRef } from "nsh";
+import { Icon } from "nsh-icon";
+import { Settings } from "nsh-icon-lucide";
 import { accountKey, type Account } from "../accounts";
 import { formatMemoryMb, formatPlayTime, latestWorldSeed, seedAtlasVersion, type Instance, type LaunchWindow } from "../minecraft";
 import { corner, monoFont } from "../skin";
 import { ActionButton, Badge, Card, CreeperFace, Dot, InfoRow, LogConsole, StatusPill, type Status } from "../ui";
-
-/** 以主题主色绘制的齿轮图标。 */
-function GearIcon() {
-  return (
-    <Canvas
-      style={{ width: 18, height: 18 }}
-      draw={(cx, size) => {
-        const ink = token("primary");
-        const centerX = size.width / 2;
-        const centerY = size.height / 2;
-        const teeth = 8;
-        cx.strokeStyle = ink;
-        cx.lineCap = "round";
-        cx.lineWidth = 1.8;
-        cx.beginPath();
-        cx.arc(centerX, centerY, 4.4, 0, Math.PI * 2);
-        cx.stroke();
-        cx.lineWidth = 2.6;
-        for (let index = 0; index < teeth; index++) {
-          const angle = (Math.PI * 2 * index) / teeth;
-          cx.beginPath();
-          cx.moveTo(centerX + Math.cos(angle) * 4.6, centerY + Math.sin(angle) * 4.6);
-          cx.lineTo(centerX + Math.cos(angle) * 7.2, centerY + Math.sin(angle) * 7.2);
-          cx.stroke();
-        }
-      }}
-    />
-  );
-}
 
 export function MainContent(props: {
   instance: Instance;
@@ -215,7 +188,7 @@ export function MainContent(props: {
                 justifyContent: "center",
               }}
             >
-              <GearIcon />
+              <Icon icon={Settings} size={18} class="text-primary" />
             </View>
           </View>
           <InfoRow label="版本" value={game().gameVersion} />
