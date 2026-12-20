@@ -2,6 +2,11 @@ import { randomUUID } from "crypto";
 import fs from "fs/promises";
 import { fileSha1, zipExtract, zipNames } from "creeper-native";
 import { entryName } from "../archive";
+import { readContentRecord, recordInstalledContent } from "../installed-content";
+import { listMods } from "../minecraft/mods";
+import type { ModEntry } from "../minecraft/types";
+import { readModJarFile } from "../mod-jar";
+import { readModpackRecord, writeModpackRecord } from "../modpack-record";
 import { downloadTo, folderName, projectVersions, versionByFileHash } from "./api";
 import { applyModpack, packArchivePath, parseModpack } from "./modpacks";
 import type {
@@ -14,11 +19,78 @@ import type {
 } from "./types";
 import { pickNewestCompatibleVersion } from "./versions";
 
+function enabledModName(name: string): string {
+  return name.endsWith(".disabled") ? name.slice(0, -".disabled".length) : name;
+}
+
+function readModId(path: string, fallbackTitle: string): string | null {
+  try {
+    const modId = readModJarFile(path, fallbackTitle).modId;
+    return modId === null ? null : modId.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/** Drops paths from the modpack's managed-file record once their files are gone. */
+async function pruneModpackRecord(instancePath: string, removedPaths: string[]): Promise<void> {
+  if (removedPaths.length === 0) return;
+  const record = await readModpackRecord(instancePath);
+  if (!record) return;
+  const removed = new Set<string>();
+  for (const path of removedPaths) {
+    if (!path.startsWith(`${instancePath}/`)) continue;
+    const relative = path.slice(instancePath.length + 1);
+    removed.add(relative);
+    removed.add(enabledModName(relative));
+  }
+  const files = record.files.filter((relative) => !removed.has(relative) && !removed.has(enabledModName(relative)));
+  if (files.length === record.files.length) return;
+  await writeModpackRecord(instancePath, { ...record, files });
+}
+
+async function removeModFiles(instancePath: string, paths: string[]): Promise<void> {
+  const removed: string[] = [];
+  for (const path of paths) {
+    try {
+      await fs.unlink(path);
+      removed.push(path);
+    } catch {
+      // Already gone.
+    }
+  }
+  await pruneModpackRecord(instancePath, removed);
+}
+
+async function matchingInstalledMods(
+  instancePath: string,
+  projectId: string | undefined,
+  modId: string | null,
+  filename: string,
+): Promise<ModEntry[]> {
+  const mods = await listMods(instancePath);
+  const recorded = new Set<string>();
+  if (projectId !== undefined && projectId !== "") {
+    for (const entry of await readContentRecord(instancePath)) {
+      if (entry.kind !== "mod" || entry.projectId !== projectId) continue;
+      for (const file of entry.files) recorded.add(enabledModName(file));
+    }
+  }
+  const wanted = filename.toLowerCase();
+  return mods.filter((mod) => {
+    if (modId !== null && mod.modId !== null && mod.modId.toLowerCase() === modId) return true;
+    if (recorded.has(enabledModName(`mods/${mod.name}`))) return true;
+    return enabledModName(mod.name).toLowerCase() === wanted;
+  });
+}
+
 /**
  * Replaces each user mod with the newest Modrinth version that runs on the
  * instance, found by the file's SHA-1 and kept enabled or disabled as it was.
- * A mod Modrinth does not know, or that has no compatible version, is left
- * alone; one failure does not stop the others.
+ * Other files of the same mod (an older copy, or one the modpack wrote under
+ * another name) are removed so only the updated copy remains. A mod Modrinth
+ * does not know, or that has no compatible version, is left alone; one
+ * failure does not stop the others.
  */
 export async function updateUserMods(
   gameVersion: string,
@@ -27,8 +99,14 @@ export async function updateUserMods(
   signal?: AbortSignal,
 ): Promise<UserModsUpdateResult> {
   const result: UserModsUpdateResult = { updated: [], current: 0, skipped: 0, failed: [] };
+  if (mods.length === 0) return result;
+  const directory = mods[0].path.slice(0, Math.max(0, mods[0].path.lastIndexOf("/")));
+  const instancePath = directory.slice(0, Math.max(0, directory.lastIndexOf("/")));
   const caches = new Map<string, Promise<ModrinthVersion[]>>();
-  const written = new Set<string>();
+  const keepByModId = new Map<string, string>();
+  const keepByProject = new Map<string, string>();
+  const projectByPath = new Map<string, string>();
+  const recorded = new Map<string, { version: ModrinthVersion; title: string }>();
   for (const mod of mods) {
     try {
       const sha1 = await fileSha1(mod.path);
@@ -38,6 +116,7 @@ export async function updateUserMods(
         result.skipped++;
         continue;
       }
+      projectByPath.set(mod.path, projectId);
       let versions = caches.get(projectId);
       if (!versions) {
         versions = projectVersions(projectId, signal);
@@ -48,8 +127,12 @@ export async function updateUserMods(
         result.skipped++;
         continue;
       }
+      const oldModId = readModId(mod.path, mod.title);
       if (next.id === installed.id) {
         result.current++;
+        if (oldModId !== null) keepByModId.set(oldModId, mod.path);
+        keepByProject.set(projectId, mod.path);
+        recorded.set(projectId, { version: next, title: mod.title });
         continue;
       }
       const file = next.files.find((entry) => entry.primary) ?? next.files[0];
@@ -60,14 +143,27 @@ export async function updateUserMods(
       const name = entryName(file.filename);
       if (!name.endsWith(".jar")) throw new Error(`${file.filename} 不是 .jar 模组`);
       const targetName = mod.enabled ? name : `${name}.disabled`;
-      const directory = mod.path.slice(0, Math.max(0, mod.path.lastIndexOf("/")));
       const target = `${directory}/${targetName}`;
-      if ((target !== mod.path && (await fs.exists(target))) || written.has(target)) {
-        throw new Error(`已存在 ${targetName}，未替换`);
+      const temporary = `${directory}/.creeper-update-${randomUUID()}.jar`;
+      let newModId: string | null = null;
+      try {
+        await downloadTo(file, temporary);
+        newModId = readModId(temporary, mod.title);
+        if (target !== mod.path && (await fs.exists(target))) {
+          const existingModId = readModId(target, targetName);
+          if (newModId === null || existingModId !== newModId) {
+            throw new Error(`已存在 ${targetName}，未替换`);
+          }
+        }
+        await fs.unlink(target).catch(() => undefined);
+        await fs.rename(temporary, target);
+      } finally {
+        await fs.unlink(temporary).catch(() => undefined);
       }
-      await downloadTo(file, target);
-      if (target !== mod.path) await fs.unlink(mod.path);
-      written.add(target);
+      if (target !== mod.path) await removeModFiles(instancePath, [mod.path]);
+      if (newModId !== null) keepByModId.set(newModId, target);
+      keepByProject.set(projectId, target);
+      recorded.set(projectId, { version: next, title: mod.title });
       result.updated.push({
         name: mod.name,
         title: mod.title,
@@ -80,6 +176,39 @@ export async function updateUserMods(
         reason: failure instanceof Error ? failure.message : String(failure),
       });
     }
+  }
+  const installedMods = await listMods(instancePath);
+  const removed: string[] = [];
+  for (const entry of installedMods) {
+    const modId = entry.modId === null ? null : entry.modId.toLowerCase();
+    const projectId = projectByPath.get(entry.path);
+    const keep =
+      (modId === null ? undefined : keepByModId.get(modId)) ??
+      (projectId === undefined ? undefined : keepByProject.get(projectId));
+    if (keep === undefined || keep === entry.path) continue;
+    if (!(await fs.exists(keep))) continue;
+    try {
+      await fs.unlink(entry.path);
+      removed.push(entry.path);
+    } catch {
+      // Already gone.
+    }
+  }
+  await pruneModpackRecord(instancePath, removed);
+  for (const [projectId, info] of recorded) {
+    const keep = keepByProject.get(projectId);
+    if (keep === undefined) continue;
+    const relative = keep.startsWith(`${instancePath}/`) ? keep.slice(instancePath.length + 1) : keep;
+    await recordInstalledContent(instancePath, {
+      kind: "mod",
+      projectId,
+      slug: "",
+      title: info.title,
+      versionId: info.version.id,
+      versionNumber: info.version.versionNumber,
+      files: [relative],
+      source: "modrinth",
+    }).catch(() => undefined);
   }
   return result;
 }
@@ -121,15 +250,6 @@ export async function installProjectVersion(
   options: InstallOptions = {},
 ): Promise<InstallResult> {
   const file = version.files.find((entry) => entry.primary) ?? version.files[0];
-  if (kind === "mod" && options.reuse === true) {
-    const name = entryName(file.filename);
-    if (name !== "") {
-      const directory = `${instancePath}/${TARGETS.mod}`;
-      if ((await fs.exists(`${directory}/${name}`)) || (await fs.exists(`${directory}/${name}.disabled`))) {
-        return { count: 0, path: directory, files: [`${TARGETS.mod}/${name}`] };
-      }
-    }
-  }
   if (kind === "modpack") {
     const archivePath = packArchivePath(instancePath);
     try {
@@ -142,6 +262,33 @@ export async function installProjectVersion(
   }
   const name = entryName(file.filename);
   if (name === "") throw new Error(`版本 ${version.versionNumber} 的文件没有名称`);
+  if (kind === "mod") {
+    const directory = `${instancePath}/${TARGETS.mod}`;
+    await fs.mkdir(directory, { recursive: true });
+    const temporary = `${directory}/.creeper-mod-${randomUUID()}.tmp`;
+    try {
+      await downloadTo(file, temporary);
+      const modId = readModId(temporary, name);
+      const matches = await matchingInstalledMods(instancePath, version.projectId, modId, name);
+      if (options.reuse === true && matches.length > 0) {
+        const chosen =
+          matches.find((entry) => enabledModName(entry.name).toLowerCase() === name.toLowerCase()) ??
+          matches.find((entry) => entry.enabled) ??
+          matches[0];
+        return { count: 0, path: directory, files: [`${TARGETS.mod}/${chosen.name}`] };
+      }
+      const disabled = matches.length > 0 && matches.every((entry) => !entry.enabled);
+      const targetName = disabled && name.endsWith(".jar") ? `${name}.disabled` : name;
+      const target = `${directory}/${targetName}`;
+      const obsolete = matches.map((entry) => entry.path).filter((path) => path !== target);
+      await removeModFiles(instancePath, obsolete);
+      await fs.unlink(target).catch(() => undefined);
+      await fs.rename(temporary, target);
+      return { count: 1, path: directory, files: [`${TARGETS.mod}/${targetName}`] };
+    } finally {
+      await fs.unlink(temporary).catch(() => undefined);
+    }
+  }
   if (kind === "world") {
     // Worldgen ships as a mod jar; a zip is a saved world, else a datapack.
     if (name.toLowerCase().endsWith(".jar")) {

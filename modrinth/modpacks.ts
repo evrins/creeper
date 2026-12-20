@@ -3,6 +3,8 @@ import fs from "fs/promises";
 import { zipExtract, zipReadEntries } from "creeper-native";
 import { entryName, relativePath } from "../archive";
 import { fetchVersionManifest, installGame, type ModLoader } from "../install";
+import { listMods } from "../minecraft/mods";
+import type { ModEntry } from "../minecraft/types";
 import { readModpackRecord, writeModpackRecord, type ModpackRecord } from "../modpack-record";
 import { downloadTo, inPool, loaderOf, number, record, strings, text } from "./api";
 import type {
@@ -186,11 +188,24 @@ export async function removeManagedFile(instancePath: string, relative: string):
   } catch {
     return false;
   }
-  try {
-    await fs.unlink(`${instancePath}/${path}`);
-  } catch {
-    return false;
+  const targets = new Set([path]);
+  if (path.startsWith("mods/")) {
+    const logical = path.endsWith(".disabled") ? path.slice(0, -".disabled".length) : path;
+    if (logical.endsWith(".jar")) {
+      targets.add(logical);
+      targets.add(`${logical}.disabled`);
+    }
   }
+  let removed = false;
+  for (const target of targets) {
+    try {
+      await fs.unlink(`${instancePath}/${target}`);
+      removed = true;
+    } catch {
+      // Not there.
+    }
+  }
+  if (!removed) return false;
   let slash = path.lastIndexOf("/");
   while (slash > 0) {
     const directory = path.slice(0, slash);
@@ -202,6 +217,66 @@ export async function removeManagedFile(instancePath: string, relative: string):
     slash = directory.lastIndexOf("/");
   }
   return true;
+}
+
+/** Managed mod paths whose only copy on disk is disabled (`.jar.disabled`). */
+export async function disabledManagedMods(instancePath: string, files: string[]): Promise<Set<string>> {
+  const disabled = new Set<string>();
+  for (const relative of files) {
+    if (!relative.startsWith("mods/") || !relative.endsWith(".jar")) continue;
+    if (!(await fs.exists(`${instancePath}/${relative}.disabled`))) continue;
+    if (!(await fs.exists(`${instancePath}/${relative}`))) disabled.add(relative);
+  }
+  return disabled;
+}
+
+/** Keeps the disabled state of managed mods the new pack still carries under the same path. */
+export async function restoreDisabledManagedMods(
+  instancePath: string,
+  disabled: Set<string>,
+  fresh: Set<string>,
+): Promise<void> {
+  for (const relative of disabled) {
+    if (!fresh.has(relative)) continue;
+    const enabledPath = `${instancePath}/${relative}`;
+    if (!(await fs.exists(enabledPath))) continue;
+    await fs.unlink(`${enabledPath}.disabled`).catch(() => undefined);
+    await fs.rename(enabledPath, `${enabledPath}.disabled`);
+  }
+}
+
+/** Removes managed mods that duplicate a user-installed mod (same loader id). */
+export async function dropDuplicateManagedMods(instancePath: string, fresh: Set<string>): Promise<number> {
+  const mods = await listMods(instancePath);
+  const logicalPath = (mod: ModEntry) => {
+    const name = mod.name.endsWith(".disabled") ? mod.name.slice(0, -".disabled".length) : mod.name;
+    return `mods/${name}`;
+  };
+  const groups = new Map<string, ModEntry[]>();
+  for (const mod of mods) {
+    if (mod.modId === null) continue;
+    const id = mod.modId.toLowerCase();
+    const group = groups.get(id);
+    if (group) group.push(mod);
+    else groups.set(id, [mod]);
+  }
+  let dropped = 0;
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const managed = group.filter((mod) => fresh.has(logicalPath(mod)));
+    const user = group.filter((mod) => !fresh.has(logicalPath(mod)));
+    if (managed.length === 0 || user.length === 0) continue;
+    for (const mod of managed) {
+      try {
+        await fs.unlink(mod.path);
+        fresh.delete(logicalPath(mod));
+        dropped++;
+      } catch {
+        // Already gone.
+      }
+    }
+  }
+  return dropped;
 }
 
 /**
@@ -226,15 +301,20 @@ export async function updateModpack(options: UpdateModpackOptions): Promise<Upda
       const label = pack.loader ? `${pack.loader.type} ${pack.loader.version}` : "原版";
       throw new Error(`新版本需要 ${label}，与当前实例的 ${options.loader} 不同，请新建实例`);
     }
+    const disabled = await disabledManagedMods(options.instancePath, previous.files);
     const applied = await applyModpack(options.instancePath, pack);
     const fresh = new Set(applied.paths);
+    await restoreDisabledManagedMods(options.instancePath, disabled, fresh);
     let removed = 0;
     for (const path of previous.files) {
       if (fresh.has(path)) continue;
       if (await removeManagedFile(options.instancePath, path)) removed++;
     }
-    await writeModpackRecord(options.instancePath, modpackRecord(options.project, options.version, applied.paths));
-    return { count: applied.count, removed };
+    const dropped = await dropDuplicateManagedMods(options.instancePath, fresh);
+    removed += dropped;
+    const files = applied.paths.filter((path) => fresh.has(path));
+    await writeModpackRecord(options.instancePath, modpackRecord(options.project, options.version, files));
+    return { count: applied.count - dropped, removed };
   } finally {
     await fs.unlink(archivePath).catch(() => undefined);
   }

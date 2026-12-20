@@ -787,6 +787,121 @@ test("updates a modpack's mods and the user's own mods separately", async () => 
   }
 });
 
+test("updating mods removes duplicate copies of the same mod", async () => {
+  const root = `${os.homedir()}/.creeper-test-duplicates-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const instance = `${root}/versions/Dup Test`;
+  const encoder = new TextEncoder();
+  const jar = (id: string, version: string): Uint8Array =>
+    zipArchive([
+      {
+        name: "fabric.mod.json",
+        data: encoder.encode(JSON.stringify({ id, name: id, version })),
+      },
+    ]);
+  const oldUser = jar("alpha", "0.4.0");
+  const oldPack = jar("alpha", "0.3.0");
+  const newUser = jar("alpha", "0.5.0");
+  const version = (id: string, filename: string, number: string, bytes: Uint8Array, projectId?: string) => ({
+    id,
+    project_id: projectId,
+    name: filename,
+    version_number: number,
+    version_type: "release",
+    game_versions: ["1.21.4"],
+    loaders: ["fabric"],
+    date_published: "2025-02-01T00:00:00Z",
+    files: [{ url: dataUrl(bytes), filename, primary: true, size: bytes.length, hashes: {} }],
+    dependencies: [],
+  });
+  try {
+    await addDiscoverInstance(root, "Dup Test");
+    await fs.writeFile(`${instance}/mods/alpha.jar`, oldUser);
+    await fs.writeFile(`${instance}/mods/alpha-pack.jar`, oldPack);
+    await fs.writeFile(
+      `${instance}/creeper-modpack.json`,
+      JSON.stringify({
+        projectId: "pack",
+        slug: "pack",
+        title: "Pack",
+        versionId: "v1",
+        versionNumber: "1.0",
+        files: ["mods/alpha-pack.jar"],
+      }),
+    );
+    const oldHash = newHash("sha1").update(oldUser).digest("hex");
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        [`GET https://api.modrinth.com/v2/version_file/${oldHash}?algorithm=sha1`]: {
+          body: version("alpha-old", "alpha.jar", "0.4.0", oldUser, "alpha-project"),
+        },
+        "GET https://api.modrinth.com/v2/project/alpha-project/version": {
+          body: [version("alpha-new", "alpha-new.jar", "0.5.0", newUser, "alpha-project")],
+        },
+      },
+    });
+    await screen.waitFor("text:Dup Test");
+    await screen.press("id:manage-mods");
+    await screen.waitFor("id:mods-group-user");
+    screen.onDialog(() => "更新");
+    await screen.press("id:mods-update-user");
+    await screen.waitUntil(() => screen.texts().some((text) => text.includes("已更新 1 个模组")));
+    expect(await fs.exists(`${instance}/mods/alpha-new.jar`)).toBe(true);
+    expect(await fs.exists(`${instance}/mods/alpha.jar`)).toBe(false);
+    expect(await fs.exists(`${instance}/mods/alpha-pack.jar`)).toBe(false);
+    const record = JSON.parse(await fs.readFile(`${instance}/creeper-modpack.json`, "utf8"));
+    expect(record.files).not.toContain("mods/alpha-pack.jar");
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("installing a mod replaces an older copy with another file name", async () => {
+  const root = await discoverFixture();
+  const instance = `${root}/versions/Discover Test`;
+  const encoder = new TextEncoder();
+  const jar = (version: string): Uint8Array =>
+    zipArchive([
+      {
+        name: "fabric.mod.json",
+        data: encoder.encode(JSON.stringify({ id: "sodium", name: "Sodium", version })),
+      },
+    ]);
+  const older = jar("0.4.0");
+  const newer = jar("0.5.0");
+  try {
+    await fs.writeFile(`${instance}/mods/sodium-old.jar`, older);
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/search*": {
+          body: { hits: [hit("sodium", "sodium", "Sodium")], total_hits: 1 },
+        },
+        "GET https://api.modrinth.com/v2/project/sodium/version": {
+          body: versionResponse({ url: dataUrl(newer), filename: "sodium-new.jar", size: newer.length }, ["fabric"]),
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.press("id:discover-kind:mod");
+    await screen.waitFor("text:Sodium");
+    await screen.press("id:discover-install:sodium");
+    await chooseVersion(screen, "version-sodium-new.jar");
+    await screen.waitFor("id:discover-notice");
+    expect(await fs.exists(`${instance}/mods/sodium-old.jar`)).toBe(false);
+    expect(await fs.readFile(`${instance}/mods/sodium-new.jar`)).toEqual(newer);
+  } finally {
+    await removeTree(root);
+  }
+});
+
 test("renames an instance's folder and metadata", async () => {
   const root = await modFixture();
   const before = `${root}/versions/Mods Test`;
@@ -939,6 +1054,7 @@ test("reads a mod jar's own name, version and icon", () => {
     version: null,
     iconUrl: null,
     homepageUrl: null,
+    modId: null,
   });
 });
 

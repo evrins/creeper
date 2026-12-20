@@ -35,7 +35,7 @@ function jarTitle(name: string): string {
 async function readJarInfo(path: string, size: number, modifiedMs: number, fallbackTitle: string): Promise<ModJarInfo> {
   const cached = JAR_INFO.get(path);
   if (cached && cached.size === size && cached.modifiedMs === modifiedMs) return cached.info;
-  let info: ModJarInfo = { title: fallbackTitle, version: null, iconUrl: null, homepageUrl: null };
+  let info: ModJarInfo = { title: fallbackTitle, version: null, iconUrl: null, homepageUrl: null, modId: null };
   try {
     info = readModJarFile(path, fallbackTitle);
   } catch {

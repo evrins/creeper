@@ -6,7 +6,13 @@ import { entryName, relativePath } from "../archive";
 import { fetchVersionManifest, installGame, type ModLoader } from "../install";
 import { readModpackRecord, writeModpackRecord, type ModpackRecord } from "../modpack-record";
 import { downloadTo, inPool, loaderOf, record, text } from "../modrinth/api";
-import { packArchivePath, removeManagedFile } from "../modrinth/modpacks";
+import {
+  disabledManagedMods,
+  dropDuplicateManagedMods,
+  packArchivePath,
+  removeManagedFile,
+  restoreDisabledManagedMods,
+} from "../modrinth/modpacks";
 import type {
   InstalledModpackInstance,
   ModpackFilesOptions,
@@ -199,15 +205,20 @@ export async function updateCurseForgeModpack(options: UpdateModpackOptions): Pr
       const label = pack.loader ? `${pack.loader.type} ${pack.loader.version}` : "原版";
       throw new Error(`新版本需要 ${label}，与当前实例的 ${options.loader} 不同，请新建实例`);
     }
+    const disabled = await disabledManagedMods(options.instancePath, previous.files);
     const applied = await applyCurseForgeModpack(options.instancePath, pack);
     const fresh = new Set(applied.paths);
+    await restoreDisabledManagedMods(options.instancePath, disabled, fresh);
     let removed = 0;
     for (const path of previous.files) {
       if (fresh.has(path)) continue;
       if (await removeManagedFile(options.instancePath, path)) removed++;
     }
-    await writeModpackRecord(options.instancePath, modpackRecord(options.project, options.version, applied.paths));
-    return { count: applied.count, removed };
+    const dropped = await dropDuplicateManagedMods(options.instancePath, fresh);
+    removed += dropped;
+    const files = applied.paths.filter((path) => fresh.has(path));
+    await writeModpackRecord(options.instancePath, modpackRecord(options.project, options.version, files));
+    return { count: applied.count - dropped, removed };
   } finally {
     await fs.unlink(archivePath).catch(() => undefined);
   }

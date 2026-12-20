@@ -109,6 +109,8 @@ export interface ModEntry {
   iconUrl: string | null;
   /** The mod's page as its metadata declares it, or `null` when it declares none. */
   homepageUrl: string | null;
+  /** The mod's loader id, or `null` when the jar declares none. */
+  modId: string | null;
 }
 
 /** A `.jar` about to be copied into an instance's `mods/` folder. */

@@ -13,6 +13,8 @@ export interface ModJarInfo {
   iconUrl: string | null;
   /** The mod's page as its metadata declares it, or `null` when it declares none. */
   homepageUrl: string | null;
+  /** The mod's loader id, or `null` when the jar declares none. */
+  modId: string | null;
 }
 
 /** The largest icon encoded into a `data:` URL. */
@@ -199,7 +201,7 @@ function loadIcon(read: EntryReader, described: Description): string | null {
 }
 
 function readJarWith(read: EntryReader, fallbackTitle: string): ModJarInfo {
-  const fallback: ModJarInfo = { title: fallbackTitle, version: null, iconUrl: null, homepageUrl: null };
+  const fallback: ModJarInfo = { title: fallbackTitle, version: null, iconUrl: null, homepageUrl: null, modId: null };
   let entries: ZipEntryData[];
   try {
     entries = read(Object.keys(METADATA_ENTRIES));
@@ -210,7 +212,13 @@ function readJarWith(read: EntryReader, fallbackTitle: string): ModJarInfo {
   if (!described) return fallback;
   const title = described.title === "" ? fallbackTitle : described.title;
   const version = described.version ?? manifestVersion(decode(entries, "META-INF/MANIFEST.MF"));
-  return { title, version, iconUrl: loadIcon(read, described), homepageUrl: described.homepageUrl };
+  return {
+    title,
+    version,
+    iconUrl: loadIcon(read, described),
+    homepageUrl: described.homepageUrl,
+    modId: described.id === "" ? null : described.id,
+  };
 }
 
 /**
