@@ -71,7 +71,7 @@ export function DiscoverHitCard(props: {
             </Text>
           ) : props.newModpack ? (
             <Text style={{ fontSize: 10, fontWeight: 600, color: token("primary") }}>新建实例</Text>
-          ) : props.game && props.hit.versions.includes(props.game.gameVersion) ? (
+          ) : props.kind !== "mod" && props.game && props.hit.versions.includes(props.game.gameVersion) ? (
             <Text style={{ fontSize: 10, fontWeight: 600, color: token("primary") }}>{`兼容 ${props.game.gameVersion}`}</Text>
           ) : null}
         </View>
