@@ -1748,6 +1748,10 @@ test("installs a new game instance from Mojang", async () => {
     },
   };
   try {
+    // Native downloads stream straight to disk and bypass the test's fetch stubs;
+    // seed the asset object so install reuses it like an already-downloaded file.
+    await files.mkdir(`${root}/assets/objects/${hash.slice(0, 2)}`, { recursive: true });
+    await files.writeFile(`${root}/assets/objects/${hash.slice(0, 2)}/${hash}`, asset);
     const screen = await open("./App.tsx", {
       platform: "macos",
       width: 1160,
@@ -1763,10 +1767,6 @@ test("installs a new game instance from Mojang", async () => {
           },
         },
         "GET https://piston-meta.mojang.com/v1/1.21.4.json": { body: version },
-        [`GET https://resources.download.minecraft.net/${hash.slice(0, 2)}/${hash}`]: {
-          body: "sound",
-          headers: { "content-type": "application/octet-stream" },
-        },
       },
     });
     await screen.waitFor("id:install");
