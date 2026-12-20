@@ -80,7 +80,7 @@ export function DiscoverPage(props: {
     return data && instance && data.path === instance.path ? data.names : [];
   });
   const searchLoader = computed(() => (kind() === "mod" ? loaderOf(target()?.loader ?? "") : null));
-  const searchGameVersion = computed(() => (kind() === "mod" ? target()?.gameVersion ?? null : null));
+  const searchGameVersion = computed(() => target()?.gameVersion ?? null);
   const contentSource = computed(() => request().source);
   const searchSource = computed<SearchSource>(() => ({
     request: request(),

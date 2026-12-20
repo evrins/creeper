@@ -87,7 +87,7 @@ export interface SearchOptions {
   offset?: number;
   /** The mod loader a mod search must match, as `loaderOf` names it; `null` does not filter. */
   loader?: string | null;
-  /** The Minecraft version a mod search must match; `null` does not filter. */
+  /** The Minecraft version a search must match; `null` does not filter. */
   gameVersion?: string | null;
   /** How the source orders the results; relevance when omitted. */
   sort?: SearchSort;
