@@ -1,7 +1,6 @@
 import {
   cleanup,
   Clipboard,
-  colorScheme,
   computed,
   Image,
   Scroll,
@@ -14,8 +13,17 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "nsh";
-import { buttonShadow, corner, monoFont, panelShadow } from "./skin";
-import grassBlock from "./textures/grass-block.png";
+import {
+  backdropDanger,
+  backdropInk,
+  backdropMuted,
+  buttonShadow,
+  cardTexture,
+  corner,
+  monoFont,
+  panelShadow,
+} from "./skin";
+import woodTile from "./textures/wood-tile.png";
 
 export type Status = "idle" | "starting" | "running" | "exited" | "failed";
 
@@ -34,39 +42,45 @@ export function formatDay(value: number | string | Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-const GRASS_TILE = 64;
+const WOOD_TILE_WIDTH = 48;
+const WOOD_TILE_HEIGHT = 56;
 
-/** A Jolicraft background tiled with grass_block blocks, resizing with the window. */
-export function GrassBlockBackground() {
+/** A tiled Jolicraft wood-block background that resizes with its container. */
+export function WoodTileBackground(props: { testID?: string; shade?: number; style?: StyleProp<ViewStyle> }) {
   const grid = signal({ columns: 19, rows: 13 });
   return (
     <View
-      testID="grass-background"
-      style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, overflow: "hidden" }}
+      testID={props.testID}
+      style={[
+        { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, overflow: "hidden" },
+        props.style,
+      ]}
       onLayout={(event) => {
-        const columns = Math.max(1, Math.ceil(event.bounds.size.width / GRASS_TILE));
-        const rows = Math.max(1, Math.ceil(event.bounds.size.height / GRASS_TILE));
+        const columns = Math.max(1, Math.ceil(event.bounds.size.width / WOOD_TILE_WIDTH));
+        const rows = Math.max(1, Math.ceil(event.bounds.size.height / WOOD_TILE_HEIGHT));
         const current = grid();
         if (current.columns !== columns || current.rows !== rows) grid.set({ columns, rows });
       }}
     >
       {Array.from({ length: grid().rows }, () => (
-        <View style={{ flexDirection: "row", height: GRASS_TILE }}>
+        <View style={{ flexDirection: "row", height: WOOD_TILE_HEIGHT }}>
           {Array.from({ length: grid().columns }, () => (
-            <Image src={grassBlock} fadeDuration={0} style={{ width: GRASS_TILE, height: GRASS_TILE }} />
+            <Image src={woodTile} fadeDuration={0} style={{ width: WOOD_TILE_WIDTH, height: WOOD_TILE_HEIGHT }} />
           ))}
         </View>
       ))}
-      <View
-        style={{
-          position: "absolute",
-          top: 0,
-          right: 0,
-          bottom: 0,
-          left: 0,
-          backgroundColor: colorScheme() === "dark" ? "#1714118c" : "#f3e8d28c",
-        }}
-      />
+      {props.shade ? (
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            backgroundColor: `rgba(0, 0, 0, ${props.shade})`,
+          }}
+        />
+      ) : null}
     </View>
   );
 }
@@ -131,6 +145,7 @@ export function Card(props: { testID?: string; style?: StyleProp<ViewStyle>; chi
           borderWidth: 1,
           borderColor: token("border"),
           backgroundColor: token("card"),
+          backgroundImage: cardTexture(),
           boxShadow: panelShadow(),
         },
         props.style,
@@ -237,14 +252,14 @@ export function PageHeader(props: {
       {props.icon ?? null}
       <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Text style={{ fontSize: 25, fontWeight: 700, color: token("foreground") }}>{props.title}</Text>
+          <Text style={{ fontSize: 25, fontWeight: 700, color: backdropInk() }}>{props.title}</Text>
           {props.badge ? <Badge>{props.badge}</Badge> : null}
         </View>
         <Text
           style={{
             fontSize: 11,
             fontFamily: props.subtitleMono ? monoFont() : undefined,
-            color: token("muted-foreground"),
+            color: backdropMuted(),
             numberOfLines: 1,
           }}
         >
@@ -286,22 +301,22 @@ export function FeedbackLine(props: {
   return (
     <>
       {props.problem ? (
-        <Text testID={props.errorTestID} style={{ fontSize: 11, color: token("destructive") }}>
+        <Text testID={props.errorTestID} style={{ fontSize: 11, color: backdropDanger() }}>
           {props.problem}
         </Text>
       ) : props.notice ? (
         <Text
           testID={props.noticeTestID}
-          style={{ fontSize: 11, color: token("primary"), numberOfLines: props.noticeLines }}
+          style={{ fontSize: 11, color: backdropMuted(), numberOfLines: props.noticeLines }}
         >
           {props.notice}
         </Text>
       ) : props.phase ? (
-        <Text testID={props.progressTestID} style={{ fontSize: 10, color: token("muted-foreground") }}>
+        <Text testID={props.progressTestID} style={{ fontSize: 10, color: backdropMuted() }}>
           {props.phase}
         </Text>
       ) : (
-        <Text style={{ fontSize: 10, color: token("muted-foreground") }}>{props.hint}</Text>
+        <Text style={{ fontSize: 10, color: backdropMuted() }}>{props.hint}</Text>
       )}
     </>
   );

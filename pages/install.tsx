@@ -2,7 +2,7 @@ import { computed, resource, Scroll, signal, Text, token, View } from "nsh";
 import { Input } from "nsh/base";
 import { fetchVersionManifest, installGame, type MinecraftVersion } from "../install";
 import { instanceNameProblem } from "../minecraft";
-import { corner, monoFont } from "../skin";
+import { backdropDanger, backdropMuted, corner, monoFont } from "../skin";
 import { ActionButton, FeedbackLine, message, PageHeader } from "../ui";
 
 const VERSION_TYPE_LABEL: Record<string, string> = {
@@ -105,9 +105,9 @@ export function InstallPage(props: {
       />
 
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>安装到</Text>
+        <Text style={{ fontSize: 11, fontWeight: 600, color: backdropMuted() }}>安装到</Text>
         {props.roots.length === 0 ? (
-          <Text style={{ fontSize: 11, color: token("destructive") }}>没有游戏目录，请先在设置中添加。</Text>
+          <Text style={{ fontSize: 11, color: backdropDanger() }}>没有游戏目录，请先在设置中添加。</Text>
         ) : (
           props.roots.map((entry, index) => {
             const current = index === chosenRoot();
@@ -183,7 +183,7 @@ export function InstallPage(props: {
       />
 
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>Minecraft 版本</Text>
+        <Text style={{ fontSize: 11, fontWeight: 600, color: backdropMuted() }}>Minecraft 版本</Text>
         <View style={{ flex: 1 }} />
         <View
           testID="install-snapshots"
@@ -208,10 +208,10 @@ export function InstallPage(props: {
       </View>
 
       {loading() ? (
-        <Text style={{ fontSize: 12, color: token("muted-foreground") }}>正在获取 Mojang 版本列表…</Text>
+        <Text style={{ fontSize: 12, color: backdropMuted() }}>正在获取 Mojang 版本列表…</Text>
       ) : manifest.error() ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Text testID="install-manifest-error" style={{ flex: 1, fontSize: 12, color: token("destructive") }}>
+          <Text testID="install-manifest-error" style={{ flex: 1, fontSize: 12, color: backdropDanger() }}>
             {message(manifest.error())}
           </Text>
           <ActionButton
@@ -222,7 +222,7 @@ export function InstallPage(props: {
           />
         </View>
       ) : versions().length === 0 ? (
-        <Text style={{ fontSize: 12, color: token("muted-foreground") }}>Mojang 没有列出可安装的版本。</Text>
+        <Text style={{ fontSize: 12, color: backdropMuted() }}>Mojang 没有列出可安装的版本。</Text>
       ) : (
         <Scroll testID="install-versions" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 4 }}>
           {versions().map((entry) => {

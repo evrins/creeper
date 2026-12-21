@@ -3,7 +3,7 @@ import { Input } from "nsh/base";
 import type { Instance } from "../../minecraft";
 import { CONTENT_KINDS, SEARCH_SORTS, type ContentKind, type ContentSource, type SearchSort } from "../../modrinth";
 import { CONTENT_SOURCES, sourceName } from "../../sources";
-import { buttonShadow, corner, monoFont } from "../../skin";
+import { backdropMuted, buttonShadow, corner, monoFont } from "../../skin";
 
 export function DiscoverTargetBar(props: {
   instances: Instance[];
@@ -32,7 +32,7 @@ export function DiscoverTargetBar(props: {
   return (
     <View style={{ gap: 14 }}>
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>来源</Text>
+        <Text style={{ fontSize: 11, fontWeight: 600, color: backdropMuted() }}>来源</Text>
         {CONTENT_SOURCES.map((entry) => {
           const current = entry.source === props.source;
           return (
@@ -60,11 +60,11 @@ export function DiscoverTargetBar(props: {
         })}
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>
+        <Text style={{ fontSize: 11, fontWeight: 600, color: backdropMuted() }}>
           {props.newModpack ? "新建实例" : "安装到"}
         </Text>
         {props.instances.length === 0 ? (
-          <Text style={{ fontSize: 11, color: token("muted-foreground") }}>
+          <Text style={{ fontSize: 11, color: backdropMuted() }}>
             {props.roots.length === 0
               ? "没有可用的游戏实例，请先在设置中添加游戏目录。"
               : "没有可用的游戏实例，可以直接新建一个。"}
@@ -123,7 +123,7 @@ export function DiscoverTargetBar(props: {
       {props.newModpack ? (
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-            <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>游戏目录</Text>
+            <Text style={{ fontSize: 11, fontWeight: 600, color: backdropMuted() }}>游戏目录</Text>
             {props.roots.map((entry, index) => {
               const current = index === props.chosenRoot;
               return (
@@ -245,7 +245,7 @@ export function DiscoverTargetBar(props: {
       </View>
 
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-        <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>排序</Text>
+        <Text style={{ fontSize: 11, fontWeight: 600, color: backdropMuted() }}>排序</Text>
         {SEARCH_SORTS.map((entry) => {
           const current = entry.sort === props.sort;
           return (
@@ -275,9 +275,9 @@ export function DiscoverTargetBar(props: {
 
       {props.kind === "datapack" || props.kind === "world" ? (
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>安装到世界</Text>
+          <Text style={{ fontSize: 11, fontWeight: 600, color: backdropMuted() }}>安装到世界</Text>
           {props.worldNames.length === 0 ? (
-            <Text style={{ fontSize: 11, color: token("muted-foreground") }}>此实例还没有世界，先在游戏中创建一个。</Text>
+            <Text style={{ fontSize: 11, color: backdropMuted() }}>此实例还没有世界，先在游戏中创建一个。</Text>
           ) : (
             props.worldNames.map((name) => {
               const current = name === props.world;

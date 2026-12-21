@@ -26,7 +26,7 @@ import {
   type ModrinthVersion,
 } from "../modrinth";
 import { projectVersionsFor, updateModpackFor } from "../sources";
-import { corner, monoFont } from "../skin";
+import { backdropAccent, backdropDanger, backdropInk, backdropMuted, corner, monoFont } from "../skin";
 import { ActionButton, Badge, EmptyState, message } from "../ui";
 import { ModGroup } from "./mods/mod-list";
 
@@ -290,14 +290,14 @@ export function ModsPage(props: {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <Text style={{ fontSize: 18, fontWeight: 700, color: token("foreground") }}>模组</Text>
+            <Text style={{ fontSize: 18, fontWeight: 700, color: backdropInk() }}>模组</Text>
             <Badge>{`${enabledCount()} / ${list().length} 已启用`}</Badge>
           </View>
           <Text
             style={{
               fontSize: 11,
               fontFamily: monoFont(),
-              color: token("muted-foreground"),
+              color: backdropMuted(),
               numberOfLines: 1,
             }}
           >
@@ -363,20 +363,20 @@ export function ModsPage(props: {
       ) : null}
 
       {problem() ? (
-        <Text testID="mods-error" style={{ fontSize: 11, color: token("destructive") }}>{problem()}</Text>
+        <Text testID="mods-error" style={{ fontSize: 11, color: backdropDanger() }}>{problem()}</Text>
       ) : null}
       {notice() ? (
-        <Text testID="mods-notice" style={{ fontSize: 11, color: token("primary") }}>{notice()}</Text>
+        <Text testID="mods-notice" style={{ fontSize: 11, color: backdropAccent() }}>{notice()}</Text>
       ) : null}
       {!problem() && !notice() ? (
-        <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
+        <Text style={{ fontSize: 10, color: backdropMuted() }}>
           名称、版本与图标读取自各模组 jar 自带的描述；启用状态在下次启动游戏时生效。
         </Text>
       ) : null}
 
       <Scroll testID="mods-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 8 }}>
         {loading() ? (
-          <Text style={{ paddingVertical: 12, fontSize: 12, color: token("muted-foreground") }}>正在读取模组…</Text>
+          <Text style={{ paddingVertical: 12, fontSize: 12, color: backdropMuted() }}>正在读取模组…</Text>
         ) : list().length === 0 ? (
           <EmptyState
             title="此实例还没有模组"

@@ -3,7 +3,7 @@ import { Icon } from "nsh-icon";
 import { Settings } from "nsh-icon-lucide";
 import { accountKey, type Account } from "../accounts";
 import { formatMemoryMb, formatPlayTime, latestWorldSeed, seedAtlasVersion, type Instance, type LaunchWindow } from "../minecraft";
-import { corner, monoFont } from "../skin";
+import { backdropInk, backdropMuted, corner, monoFont } from "../skin";
 import { ActionButton, Badge, Card, CreeperFace, Dot, InfoRow, LogConsole, StatusPill, type Status } from "../ui";
 
 export function MainContent(props: {
@@ -61,16 +61,16 @@ export function MainContent(props: {
         <CreeperFace size={54} />
         <View style={{ flex: 1, gap: 7, minWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <Text style={{ fontSize: 25, fontWeight: 700, color: token("foreground") }}>{game().name}</Text>
+            <Text style={{ fontSize: 25, fontWeight: 700, color: backdropInk() }}>{game().name}</Text>
             <Badge>{`Minecraft ${game().gameVersion}`}</Badge>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
             <Badge>{game().loader}</Badge>
             <Badge>{`${game().mods} 个模组`}</Badge>
             <Badge>{`游玩 ${formatPlayTime(game().playTimeMs)}`}</Badge>
-            <Text style={{ fontSize: 11, color: token("muted-foreground") }}>{`Java ${game().javaMajor}`}</Text>
+            <Text style={{ fontSize: 11, color: backdropMuted() }}>{`Java ${game().javaMajor}`}</Text>
           </View>
-          <Text style={{ fontSize: 11, fontFamily: monoFont(), color: token("muted-foreground") }}>{game().path}</Text>
+          <Text style={{ fontSize: 11, fontFamily: monoFont(), color: backdropMuted() }}>{game().path}</Text>
         </View>
       </View>
 

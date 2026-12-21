@@ -18,7 +18,7 @@ import {
   sourceName,
   sourceOf,
 } from "../sources";
-import { corner } from "../skin";
+import { backdropDanger, backdropHover, backdropMuted, corner } from "../skin";
 import { EmptyState, FeedbackLine, message, PageHeader } from "../ui";
 import { fetchInstallChoice, installChosenVersion, updateInstalledModpack } from "./discover/actions";
 import { DiscoverHitCard } from "./discover/hit-card";
@@ -368,7 +368,7 @@ export function DiscoverPage(props: {
             <DiscoverHitSkeletonList />
           </View>
         ) : search.error() ? (
-          <Text testID="discover-search-error" style={{ paddingVertical: 12, fontSize: 12, color: token("destructive") }}>
+          <Text testID="discover-search-error" style={{ paddingVertical: 12, fontSize: 12, color: backdropDanger() }}>
             {message(search.error())}
           </Text>
         ) : results().length === 0 ? (
@@ -403,13 +403,13 @@ export function DiscoverPage(props: {
             role="button"
             accessibilityLabel="重试加载更多"
             onPress={() => void loadMore()}
-            hoverStyle={{ backgroundColor: token("muted") }}
+            hoverStyle={{ backgroundColor: backdropHover() }}
             style={{ paddingVertical: 10, alignItems: "center", borderRadius: corner(10) }}
           >
-            <Text style={{ fontSize: 11, color: token("destructive") }}>{`加载更多失败：${moreError()} · 点击重试`}</Text>
+            <Text style={{ fontSize: 11, color: backdropDanger() }}>{`加载更多失败：${moreError()} · 点击重试`}</Text>
           </View>
         ) : allLoaded() && results().length > 0 ? (
-          <Text style={{ paddingVertical: 12, textAlign: "center", fontSize: 11, color: token("muted-foreground") }}>
+          <Text style={{ paddingVertical: 12, textAlign: "center", fontSize: 11, color: backdropMuted() }}>
             没有更多内容了
           </Text>
         ) : null}

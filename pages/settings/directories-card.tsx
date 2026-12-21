@@ -1,7 +1,7 @@
 import { signal, Text, token, View } from "nsh";
 import { Input } from "nsh/base";
 import { DEFAULT_GAME_ROOT } from "../../minecraft";
-import { buttonShadow, corner, monoFont, panelShadow } from "../../skin";
+import { buttonShadow, cardTexture, corner, monoFont, panelShadow } from "../../skin";
 
 export function DirectoriesCard(props: {
   gameDirs: string[];
@@ -29,6 +29,7 @@ export function DirectoriesCard(props: {
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
+        backgroundImage: cardTexture(),
         boxShadow: panelShadow(),
         padding: 22,
         gap: 14,

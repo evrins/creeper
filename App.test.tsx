@@ -1197,11 +1197,11 @@ test("switches to the Jolicraft skin and restores it", async () => {
   expect(screen.accessibility("id:skin:jolicraft")?.selected).toBe(true);
   expect(screen.accessibility("id:skin:classic")?.selected).toBe(false);
   expect(screen.spanStyle("text:皮肤").fontFamily ?? null).toBeNull();
-  expect(screen.shows("id:grass-background")).toBe(true);
+  expect(screen.shows("id:jolicraft-background")).toBe(true);
 
   await screen.press("id:skin:classic");
   await screen.waitUntil(() => screen.storage()["creeper.skin"] === "classic");
-  await screen.waitUntil(() => !screen.shows("id:grass-background"));
+  await screen.waitUntil(() => !screen.shows("id:jolicraft-background"));
 
   const restored = await open("./App.tsx", {
     platform: "macos",
@@ -1212,7 +1212,7 @@ test("switches to the Jolicraft skin and restores it", async () => {
   await restored.press("id:settings");
   await restored.waitFor("id:skin:jolicraft");
   expect(restored.accessibility("id:skin:jolicraft")?.selected).toBe(true);
-  expect(restored.shows("id:grass-background")).toBe(true);
+  expect(restored.shows("id:jolicraft-background")).toBe(true);
   expect(restored.viewStyle("id:skin-card")?.backgroundColor).not.toBe(classicCard);
 });
 

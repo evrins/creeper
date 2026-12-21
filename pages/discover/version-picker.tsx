@@ -1,7 +1,7 @@
 import { Overlay, Scroll, Text, token, View } from "nsh";
 import type { Instance } from "../../minecraft";
 import { CONTENT_KINDS, type ContentKind, type ModrinthHit, type ModrinthVersion } from "../../modrinth";
-import { corner, panelShadow } from "../../skin";
+import { cardTexture, corner, panelShadow } from "../../skin";
 import { formatDay } from "../../ui";
 
 /** A project's versions, opened for the user to pick one to install. */
@@ -37,6 +37,7 @@ export function VersionPickerOverlay(props: {
             borderWidth: 1,
             borderColor: token("border"),
             backgroundColor: token("card"),
+            backgroundImage: cardTexture(),
             boxShadow: panelShadow(),
           }}
         >

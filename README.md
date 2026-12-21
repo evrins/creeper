@@ -11,7 +11,7 @@
 - **内容发现与安装**：从 Modrinth 和 CurseForge 搜索模组、整合包、资源包、光影、世界与数据包，选择版本后安装到实例或新建实例；资源包装入实例的 `resourcepacks/`，整合包可后续更新，且保留玩家自己的世界与配置。
 - **整合包记录**：在实例内写入 `creeper-modpack.json`，记录来源、版本及该整合包管理的文件，以便后续升级只替换自己写入的内容。
  - **游玩时长**：启动时记录时长，并以 SJMCL 兼容的方式累加进实例的 `sjmclcfg.json`。
-- **界面皮肤**：内置经典、Minecraft 与 Jolicraft 风格皮肤，可在设置中切换；Minecraft 皮肤使用像素字体、石质面板和方块斜角，Jolicraft 皮肤参考材质包的暖色羊皮纸、木纹与琥珀配色。
+- **界面皮肤**：内置经典、Minecraft 与 Jolicraft 风格皮肤，可在设置中切换；Minecraft 皮肤使用像素字体、石质面板和方块斜角，Jolicraft 皮肤使用深色木格背景、带横线的羊皮纸卡片与绿色选中项。
 
 ## 运行与构建
 
@@ -52,4 +52,4 @@ CURSEFORGE_API_KEY=your-key
 
 Minecraft 风格皮肤使用的像素字体来自 [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font)，以 SIL Open Font License 1.1 授权，许可证见 `fonts/OFL.txt`。
 
-Jolicraft 风格皮肤的配色与背景的 grass_block 贴图来自 [Jolicraft](https://jolicraft.andrejolicoeur.com/) 材质包（由 André Jolicoeur 创作）。
+Jolicraft 风格皮肤的配色与木纹背景灵感来自 [Jolicraft](https://jolicraft.andrejolicoeur.com/) 材质包（由 André Jolicoeur 创作）。

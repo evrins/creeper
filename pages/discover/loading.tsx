@@ -1,5 +1,5 @@
 import { Text, token, View } from "nsh";
-import { corner, panelShadow } from "../../skin";
+import { backdropAccent, backdropMuted, cardTexture, corner, panelShadow } from "../../skin";
 
 const PULSE = {
   animationName: "pulse",
@@ -29,7 +29,7 @@ export function LoadingLabel(props: { children: string; testID?: string; align?:
               width: 5,
               height: 5,
               borderRadius: corner(3),
-              backgroundColor: token("primary"),
+              backgroundColor: backdropAccent(),
               animationName: "bounce",
               animationDuration: "1s",
               animationTimingFunction: "ease-in-out",
@@ -39,7 +39,7 @@ export function LoadingLabel(props: { children: string; testID?: string; align?:
           />
         ))}
       </View>
-      <Text style={{ fontSize: 12, color: token("muted-foreground") }}>{props.children}</Text>
+      <Text style={{ fontSize: 12, color: backdropMuted() }}>{props.children}</Text>
     </View>
   );
 }
@@ -59,6 +59,7 @@ export function DiscoverHitSkeletonList(props: { count?: number }) {
             borderWidth: 1,
             borderColor: token("border"),
             backgroundColor: token("card"),
+            backgroundImage: cardTexture(),
             boxShadow: panelShadow(),
           }}
         >

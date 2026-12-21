@@ -1,7 +1,7 @@
 import { signal, Text, token, View } from "nsh";
 import { Input } from "nsh/base";
 import { accountKey, NAME_LIMIT, type Account } from "../../accounts";
-import { buttonShadow, corner, panelShadow } from "../../skin";
+import { buttonShadow, cardTexture, corner, panelShadow } from "../../skin";
 import { MicrosoftLoginBox, type MicrosoftLogin } from "./microsoft-login";
 
 export function AccountsCard(props: {
@@ -34,6 +34,7 @@ export function AccountsCard(props: {
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
+        backgroundImage: cardTexture(),
         boxShadow: panelShadow(),
         padding: 22,
         gap: 14,

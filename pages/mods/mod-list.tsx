@@ -1,6 +1,6 @@
 import { Image, Text, token, View } from "nsh";
 import { formatModSize, type ModEntry } from "../../minecraft";
-import { corner, panelShadow } from "../../skin";
+import { backdropInk, backdropMuted, cardTexture, corner, panelShadow } from "../../skin";
 import { Badge, CreeperFace, Dot, formatDay } from "../../ui";
 
 export function ModRow(props: {
@@ -22,7 +22,8 @@ export function ModRow(props: {
         borderRadius: corner(12),
         borderWidth: 1,
         borderColor: token("border"),
-        backgroundColor: token("background"),
+        backgroundColor: token("card"),
+        backgroundImage: cardTexture(),
         boxShadow: panelShadow(),
         opacity: props.busy ? 0.5 : 1,
       }}
@@ -129,9 +130,9 @@ export function ModGroup(props: {
   return (
     <View testID={props.testID} style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Text style={{ fontSize: 13, fontWeight: 700, color: token("foreground") }}>{props.title}</Text>
+        <Text style={{ fontSize: 13, fontWeight: 700, color: backdropInk() }}>{props.title}</Text>
         <Badge>{`${props.count} 个`}</Badge>
-        <Text style={{ flex: 1, minWidth: 0, fontSize: 10, color: token("muted-foreground"), numberOfLines: 1 }}>
+        <Text style={{ flex: 1, minWidth: 0, fontSize: 10, color: backdropMuted(), numberOfLines: 1 }}>
           {props.hint}
         </Text>
         {props.canUpdate ? (
@@ -161,7 +162,7 @@ export function ModGroup(props: {
         ) : null}
       </View>
       {props.mods.length === 0 ? (
-        <Text style={{ paddingVertical: 6, fontSize: 11, color: token("muted-foreground") }}>{props.emptyText}</Text>
+        <Text style={{ paddingVertical: 6, fontSize: 11, color: backdropMuted() }}>{props.emptyText}</Text>
       ) : (
         props.mods.map((entry) => (
           <ModRow

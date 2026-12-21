@@ -1,7 +1,7 @@
 import { signal, Text, token, View } from "nsh";
 import { Input } from "nsh/base";
 import { parseWindowPx, type LaunchWindow } from "../../minecraft";
-import { buttonShadow, corner, monoFont, panelShadow } from "../../skin";
+import { buttonShadow, cardTexture, corner, monoFont, panelShadow } from "../../skin";
 
 export function WindowCard(props: {
   window: LaunchWindow;
@@ -26,6 +26,7 @@ export function WindowCard(props: {
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
+        backgroundImage: cardTexture(),
         boxShadow: panelShadow(),
         padding: 22,
         gap: 16,

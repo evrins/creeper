@@ -20,7 +20,7 @@ import {
   type Instance,
   type ResourcePackEntry,
 } from "../minecraft";
-import { corner, monoFont, panelShadow } from "../skin";
+import { backdropAccent, backdropDanger, backdropInk, backdropMuted, cardTexture, corner, monoFont, panelShadow } from "../skin";
 import { ActionButton, Badge, CreeperFace, Dot, EmptyState, formatDay, message } from "../ui";
 
 function ResourcePackRow(props: {
@@ -41,7 +41,8 @@ function ResourcePackRow(props: {
         borderRadius: corner(12),
         borderWidth: 1,
         borderColor: token("border"),
-        backgroundColor: token("background"),
+        backgroundColor: token("card"),
+        backgroundImage: cardTexture(),
         boxShadow: panelShadow(),
         opacity: props.busy ? 0.5 : 1,
       }}
@@ -272,14 +273,14 @@ export function ResourcePacksPage(props: {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <Text style={{ fontSize: 18, fontWeight: 700, color: token("foreground") }}>资源包</Text>
+            <Text style={{ fontSize: 18, fontWeight: 700, color: backdropInk() }}>资源包</Text>
             <Badge>{`${enabledCount()} / ${list().length} 已启用`}</Badge>
           </View>
           <Text
             style={{
               fontSize: 11,
               fontFamily: monoFont(),
-              color: token("muted-foreground"),
+              color: backdropMuted(),
               numberOfLines: 1,
             }}
           >
@@ -345,24 +346,24 @@ export function ResourcePacksPage(props: {
       ) : null}
 
       {problem() ? (
-        <Text testID="resourcepacks-error" style={{ fontSize: 11, color: token("destructive") }}>
+        <Text testID="resourcepacks-error" style={{ fontSize: 11, color: backdropDanger() }}>
           {problem()}
         </Text>
       ) : null}
       {notice() ? (
-        <Text testID="resourcepacks-notice" style={{ fontSize: 11, color: token("primary") }}>
+        <Text testID="resourcepacks-notice" style={{ fontSize: 11, color: backdropAccent() }}>
           {notice()}
         </Text>
       ) : null}
       {!problem() && !notice() ? (
-        <Text style={{ fontSize: 10, color: token("muted-foreground") }}>
+        <Text style={{ fontSize: 10, color: backdropMuted() }}>
           名称、描述与图标读取自资源包自身的 pack.mcmeta 和 pack.png；启用状态在下次启动游戏时生效。
         </Text>
       ) : null}
 
       <Scroll testID="resourcepacks-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 8 }}>
         {loading() ? (
-          <Text style={{ paddingVertical: 12, fontSize: 12, color: token("muted-foreground") }}>
+          <Text style={{ paddingVertical: 12, fontSize: 12, color: backdropMuted() }}>
             正在读取资源包…
           </Text>
         ) : list().length === 0 ? (

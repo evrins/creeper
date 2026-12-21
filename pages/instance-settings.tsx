@@ -1,7 +1,7 @@
 import { computed, linkedSignal, Scroll, signal, Text, token, View } from "nsh";
 import { Input } from "nsh/base";
 import type { Instance } from "../minecraft";
-import { corner, monoFont } from "../skin";
+import { backdropAccent, backdropBorder, backdropHover, backdropInk, cardTexture, corner, monoFont } from "../skin";
 import { ActionButton, PageHeader } from "../ui";
 import { ModsPage } from "./mods";
 import { ResourcePacksPage } from "./resourcepacks";
@@ -57,7 +57,7 @@ export function InstanceSettingsPage(props: {
       <View
         testID="instance-settings-tabs"
         role="tablist"
-        style={{ flexDirection: "row", alignItems: "center", gap: 4, borderBottomWidth: 1, borderColor: token("border") }}
+        style={{ flexDirection: "row", alignItems: "center", gap: 4, borderBottomWidth: 1, borderColor: backdropBorder() }}
       >
         {TABS.map((entry) => {
           const selected = tab() === entry.id;
@@ -68,20 +68,20 @@ export function InstanceSettingsPage(props: {
               accessibilityLabel={entry.label}
               accessibilityState={{ selected }}
               onPress={() => tab.set(entry.id)}
-              hoverStyle={{ backgroundColor: token("muted") }}
+              hoverStyle={{ backgroundColor: backdropHover() }}
               style={{
                 paddingHorizontal: 14,
                 paddingVertical: 9,
                 marginBottom: -1,
                 borderBottomWidth: 2,
-                borderColor: selected ? token("primary") : "transparent",
+                borderColor: selected ? backdropAccent() : "transparent",
               }}
             >
               <Text
                 style={{
                   fontSize: 12,
                   fontWeight: selected ? 700 : 600,
-                  color: selected ? token("primary") : token("foreground"),
+                  color: selected ? backdropAccent() : backdropInk(),
                 }}
               >
                 {entry.label}
@@ -101,6 +101,7 @@ export function InstanceSettingsPage(props: {
               borderWidth: 1,
               borderColor: token("border"),
               backgroundColor: token("card"),
+              backgroundImage: cardTexture(),
               padding: 22,
               gap: 14,
             }}
@@ -167,6 +168,7 @@ export function InstanceSettingsPage(props: {
               borderWidth: 1,
               borderColor: token("border"),
               backgroundColor: token("card"),
+              backgroundImage: cardTexture(),
               padding: 22,
               gap: 14,
             }}
@@ -197,7 +199,7 @@ export function InstanceSettingsPage(props: {
                   alignItems: "center",
                   justifyContent: "center",
                   borderWidth: 1,
-                  borderColor: token("border"),
+                  borderColor: token("input"),
                   backgroundColor: token("background"),
                 }}
               >

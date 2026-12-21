@@ -2,7 +2,7 @@ import { Text, token, View } from "nsh";
 import { Slider } from "nsh/base";
 import { formatMemoryMb, HEAP_STEP_MB, MIN_HEAP_MB } from "../../minecraft";
 import { InfoRow } from "../../ui";
-import { corner, panelShadow } from "../../skin";
+import { cardTexture, corner, panelShadow } from "../../skin";
 
 export function MemoryCard(props: {
   memoryMb: number;
@@ -22,6 +22,7 @@ export function MemoryCard(props: {
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
+        backgroundImage: cardTexture(),
         boxShadow: panelShadow(),
         padding: 22,
         gap: 16,

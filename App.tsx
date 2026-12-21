@@ -45,8 +45,8 @@ import { InstanceSettingsPage } from "./pages/instance-settings";
 import { MainContent } from "./pages/launch";
 import { SettingsPage, type MicrosoftLogin } from "./pages/settings";
 import { Sidebar, type Page } from "./sidebar";
-import { activeSkin, applySkin, screenTexture, type Skin } from "./skin";
-import { ActionButton, CreeperFace, GrassBlockBackground, message, type Status } from "./ui";
+import { activeSkin, applySkin, backdropInk, backdropMuted, screenBackground, screenTexture, type Skin } from "./skin";
+import { ActionButton, CreeperFace, message, WoodTileBackground, type Status } from "./ui";
 
 interface InstanceRun {
   status: Status;
@@ -441,13 +441,13 @@ function App() {
         style={{
           flex: 1,
           flexDirection: "row",
-        backgroundColor: token("background"),
+        backgroundColor: screenBackground(),
         backgroundImage: screenTexture(),
         position: "relative",
         overflow: "hidden",
       }}
     >
-      {activeSkin() === "jolicraft" ? <GrassBlockBackground /> : null}
+      {activeSkin() === "jolicraft" ? <WoodTileBackground testID="jolicraft-background" /> : null}
       <Sidebar
         page={page()}
         onInstall={() => showPage("install")}
@@ -545,10 +545,10 @@ function App() {
         ) : (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 10 }}>
             <CreeperFace size={56} />
-            <Text style={{ fontSize: 17, fontWeight: 600, color: token("foreground") }}>
+            <Text style={{ fontSize: 17, fontWeight: 600, color: backdropInk() }}>
               {error() ? "读取实例失败" : loading() ? "正在读取游戏实例…" : "没有可用的实例"}
             </Text>
-            <Text style={{ fontSize: 12, color: token("muted-foreground") }}>{error() ?? `${DEFAULT_GAME_ROOT}/versions`}</Text>
+            <Text style={{ fontSize: 12, color: backdropMuted() }}>{error() ?? `${DEFAULT_GAME_ROOT}/versions`}</Text>
             <ActionButton
               testID="install-empty"
               label="安装游戏实例"

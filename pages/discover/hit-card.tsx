@@ -2,7 +2,7 @@ import { Image, Text, token, View } from "nsh";
 import type { Instance } from "../../minecraft";
 import type { ModpackRecord } from "../../modpack-record";
 import { formatDownloads, type ContentKind, type ModrinthHit } from "../../modrinth";
-import { buttonShadow, corner, panelShadow } from "../../skin";
+import { buttonShadow, cardTexture, corner, panelShadow } from "../../skin";
 import { CreeperFace, formatDay } from "../../ui";
 
 export function DiscoverHitCard(props: {
@@ -36,6 +36,7 @@ export function DiscoverHitCard(props: {
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
+        backgroundImage: cardTexture(),
         boxShadow: panelShadow(),
         opacity: props.anyPending && !props.busy ? 0.55 : 1,
       }}
