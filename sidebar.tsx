@@ -1,4 +1,6 @@
 import { Scroll, Text, token, View } from "nsh";
+import { Icon } from "nsh-icon";
+import { Compass, Settings } from "nsh-icon-lucide";
 import type { Instance } from "./minecraft";
 import { corner, sidebarTexture } from "./skin";
 import { CreeperFace } from "./ui";
@@ -173,7 +175,7 @@ export function Sidebar(props: {
               backgroundColor: token("secondary"),
             }}
           >
-            <Text style={{ fontSize: 10, fontWeight: 700, color: token("primary") }}>⌕</Text>
+            <Icon icon={Compass} size={14} class="text-primary" />
           </View>
           <Text style={{ flex: 1, fontSize: 13, fontWeight: 600, color: token("sidebar-accent-foreground") }}>发现</Text>
           {discoverOpen() ? <View style={{ width: 3, height: 16, borderRadius: corner(2), backgroundColor: token("primary") }} /> : null}
@@ -205,7 +207,7 @@ export function Sidebar(props: {
               backgroundColor: token("secondary"),
             }}
           >
-            <View style={{ width: 6, height: 6, borderRadius: corner(3), backgroundColor: token("primary") }} />
+            <Icon icon={Settings} size={14} class="text-primary" />
           </View>
           <Text style={{ flex: 1, fontSize: 13, fontWeight: 600, color: token("sidebar-accent-foreground") }}>设置</Text>
           {settingsOpen() ? <View style={{ width: 3, height: 16, borderRadius: corner(2), backgroundColor: token("primary") }} /> : null}
