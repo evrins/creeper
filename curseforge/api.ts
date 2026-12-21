@@ -143,7 +143,7 @@ function parseDependency(value: unknown): ModrinthDependency | null {
 
 function parseLoaders(entry: Record<string, unknown>): string[] {
   const loaders = new Set<string>();
-  for (const raw of strings(entry.gameVersions)) {
+  for (const raw of [...strings(entry.gameVersions), ...strings(entry.loaders)]) {
     const loader = loaderOfLabel(raw);
     if (loader !== null) loaders.add(loader);
   }
@@ -176,7 +176,7 @@ function parseGameVersions(entry: Record<string, unknown> | null): string[] {
     }
   }
   if (versions.size === 0) {
-    for (const raw of strings(entry.gameVersions)) {
+    for (const raw of [...strings(entry.gameVersions), ...strings(entry.game_versions)]) {
       if (isGameVersionLabel(raw)) versions.add(raw);
     }
   }
@@ -190,15 +190,15 @@ function parseReleaseType(value: unknown): string {
   return "release";
 }
 
-function parseVersion(value: unknown): ModrinthVersion | null {
+function parseVersion(value: unknown, modIdFallback = ""): ModrinthVersion | null {
   const entry = record(value);
   if (!entry) return null;
   const fileId = idText(entry.id);
   if (fileId === "") return null;
-  const modId = idText(entry.modId);
-  const fileName = text(entry.fileName) || text(entry.displayName) || `${fileId}.jar`;
-  const displayName = text(entry.displayName) || fileName;
-  const downloadUrl = text(entry.downloadUrl);
+  const modId = idText(entry.modId) || modIdFallback;
+  const fileName = text(entry.fileName) || text(entry.displayName) || text(entry.name) || `${fileId}.jar`;
+  const displayName = text(entry.displayName) || text(entry.versionNumber) || fileName;
+  const downloadUrl = text(entry.downloadUrl) || text(entry.url);
   const hashes: Record<string, string> = {};
   if (Array.isArray(entry.hashes)) {
     for (const raw of entry.hashes) {
@@ -209,6 +209,13 @@ function parseVersion(value: unknown): ModrinthVersion | null {
       const algo = number(hash.algo);
       if (algo === 1) hashes.sha1 = value;
       else if (algo === 2) hashes.md5 = value;
+    }
+  } else {
+    const raw = record(entry.hashes);
+    if (raw) {
+      for (const [name, hash] of Object.entries(raw)) {
+        if (typeof hash === "string" && hash !== "") hashes[name.toLowerCase()] = hash;
+      }
     }
   }
   const file: ModrinthFile = {
@@ -234,21 +241,34 @@ function parseVersion(value: unknown): ModrinthVersion | null {
     versionType: parseReleaseType(entry.releaseType),
     gameVersions: parseGameVersions(entry),
     loaders: parseLoaders(entry),
-    published: text(entry.fileDate),
+    published: text(entry.fileDate) || text(entry.datePublished),
     files: [file],
     dependencies,
     source: "curseforge",
   };
 }
 
-/** Sends an authenticated JSON request to the CurseForge API. */
-export async function curseforgeJson(url: string, signal?: AbortSignal): Promise<unknown> {
+/** Sends an authenticated request to the CurseForge API. */
+async function sendCurseForge(
+  url: string,
+  signal: AbortSignal | undefined,
+  body?: unknown,
+): Promise<Response> {
   const key = await curseforgeApiKey();
   if (key === "") throw new Error("未配置 CURSEFORGE_API_KEY：请在 .env 中设置");
-  const response = await fetch(url, {
-    headers: { Accept: "application/json", "x-api-key": key },
+  const headers: Record<string, string> = { Accept: "application/json", "x-api-key": key };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  return fetch(url, {
+    method: body === undefined ? "GET" : "POST",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
     signal,
   });
+}
+
+/** Sends an authenticated JSON request to the CurseForge API. */
+export async function curseforgeJson(url: string, signal?: AbortSignal): Promise<unknown> {
+  const response = await sendCurseForge(url, signal);
   if (!response.ok) throw new Error(`CurseForge 返回 HTTP ${response.status}`);
   return response.json();
 }
@@ -297,7 +317,7 @@ export async function curseForgeVersions(projectId: string, signal?: AbortSignal
     const data = Array.isArray(body.data) ? body.data : [];
     let added = 0;
     for (const value of data) {
-      const version = parseVersion(value);
+      const version = parseVersion(value, projectId);
       if (version === null || seen.has(version.id)) continue;
       seen.add(version.id);
       versions.push(version);
@@ -322,7 +342,7 @@ export async function curseForgeFile(
 ): Promise<ModrinthVersion | null> {
   const url =
     `${CURSEFORGE_API}/mods/${encodeURIComponent(projectId)}/files/${encodeURIComponent(fileId)}`;
-  return parseVersion(record(await curseforgeJson(url, signal))?.data);
+  return parseVersion(record(await curseforgeJson(url, signal))?.data, projectId);
 }
 
 /** One project's hit-like metadata. */
@@ -350,6 +370,83 @@ export async function curseForgeProjectTitles(
     }),
   );
   return titles;
+}
+
+/**
+ * The files whose jar fingerprints match, by fingerprint. Fingerprints
+ * CurseForge does not know are absent.
+ */
+export async function curseForgeFilesByFingerprint(
+  fingerprints: number[],
+  signal?: AbortSignal,
+): Promise<Map<number, ModrinthVersion>> {
+  const matched = new Map<number, ModrinthVersion>();
+  const wanted = [...new Set(fingerprints)];
+  if (wanted.length === 0) return matched;
+  let response: Response;
+  try {
+    response = await sendCurseForge(`${CURSEFORGE_API}/fingerprints/${GAME_ID}`, signal, {
+      fingerprints: wanted,
+    });
+  } catch (failure) {
+    if (signal?.aborted) throw failure;
+    response = await sendCurseForge(`${CURSEFORGE_API}/fingerprints`, signal, { fingerprints: wanted });
+  }
+  if (!response.ok) throw new Error(`CurseForge 返回 HTTP ${response.status}`);
+  const data = record(record(await response.json())?.data);
+  const matches = Array.isArray(data?.exactMatches) ? data.exactMatches : [];
+  const unclaimed = new Set(wanted);
+  const pending: ModrinthVersion[] = [];
+  for (const raw of matches) {
+    const match = record(raw);
+    const file = record(match?.file);
+    const finger = file?.fileFingerprint;
+    const version = parseVersion(file, idText(match?.id));
+    if (version === null) continue;
+    if (typeof finger === "number" && unclaimed.has(finger)) {
+      matched.set(finger, version);
+      unclaimed.delete(finger);
+    } else {
+      pending.push(version);
+    }
+  }
+  // A response that omits the echoed fingerprints still lists one match per
+  // fingerprint asked for, in order.
+  for (const version of pending) {
+    const [finger] = unclaimed;
+    if (finger === undefined) break;
+    matched.set(finger, version);
+    unclaimed.delete(finger);
+  }
+  return matched;
+}
+
+/** Mods matching a name, as CurseForge's relevance search lists them. */
+export async function searchCurseForgeByName(
+  query: string,
+  signal?: AbortSignal,
+): Promise<ModrinthSearch> {
+  const url =
+    `${CURSEFORGE_API}/mods/search?gameId=${GAME_ID}&classId=${CLASS_IDS.mod}` +
+    `&searchFilter=${encodeURIComponent(query)}&pageSize=${SEARCH_LIMIT}`;
+  const body = record(await curseforgeJson(url, signal));
+  const hits = Array.isArray(body?.data)
+    ? body.data.map(parseHit).filter((hit): hit is ModrinthHit => hit !== null)
+    : [];
+  return { hits, total: hits.length };
+}
+
+/** The project registered under a CurseForge slug, else null. */
+export async function curseForgeModBySlug(slug: string, signal?: AbortSignal): Promise<ModrinthHit | null> {
+  const params = new URLSearchParams();
+  params.set("gameId", String(GAME_ID));
+  params.set("classId", String(CLASS_IDS.mod));
+  params.set("slug", slug);
+  params.set("pageSize", "1");
+  const body = record(await curseforgeJson(`${CURSEFORGE_API}/mods/search?${params.toString()}`, signal));
+  const hits = Array.isArray(body?.data) ? body.data.map(parseHit).filter((hit) => hit !== null) : [];
+  // An unknown slug is ignored by the API and lists every mod; only the slug asks for this one.
+  return hits.find((hit) => hit.slug.toLowerCase() === slug.toLowerCase()) ?? null;
 }
 
 /** The project's page on CurseForge, by content kind. */

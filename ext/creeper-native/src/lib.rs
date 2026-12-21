@@ -14,7 +14,7 @@ use futures_util::StreamExt;
 use nsh_core::prelude::*;
 use sha1::{Digest, Sha1};
 use sha2::Sha512;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 /// The hosts the app may download from, as `nsh.json` allows its JS `fetch`.
 const ALLOWED_HOSTS: &[&str] = &[
@@ -184,6 +184,45 @@ impl Io {
         Ok(hex(&hasher.finalize()))
     }
 
+    /// A file's CurseForge fingerprint: MurmurHash2 (seed 1) of its bytes with
+    /// ASCII whitespace left out, streamed in chunks.
+    pub async fn file_fingerprint(path: String) -> Result<u32, String> {
+        let mut file = tokio::fs::File::open(&path)
+            .await
+            .map_err(|e| format!("无法读取 {path}：{e}"))?;
+        let mut buffer = vec![0u8; 64 * 1024];
+        let mut length = 0u32;
+        loop {
+            let read = file
+                .read(&mut buffer)
+                .await
+                .map_err(|e| format!("无法读取 {path}：{e}"))?;
+            if read == 0 {
+                break;
+            }
+            for &byte in &buffer[..read] {
+                if !matches!(byte, 0x09 | 0x0a | 0x0d | 0x20) {
+                    length = length.wrapping_add(1);
+                }
+            }
+        }
+        file.seek(std::io::SeekFrom::Start(0))
+            .await
+            .map_err(|e| format!("无法读取 {path}：{e}"))?;
+        let mut hash = Murmur2::new(length);
+        loop {
+            let read = file
+                .read(&mut buffer)
+                .await
+                .map_err(|e| format!("无法读取 {path}：{e}"))?;
+            if read == 0 {
+                break;
+            }
+            hash.update(&buffer[..read]);
+        }
+        Ok(hash.finish())
+    }
+
     /// This machine's total memory in MB; `null` where it cannot be read.
     pub fn system_memory_mb() -> Option<u64> {
         system_memory_mb()
@@ -192,6 +231,63 @@ impl Io {
     /// Opens `path` in the system file manager.
     pub async fn open_folder(path: String) -> Result<(), String> {
         open_folder(path).await
+    }
+}
+
+// --- Fingerprints ------------------------------------------------------------
+
+/// CurseForge's file fingerprint: MurmurHash2 with seed 1 over every byte but
+/// whitespace (0x09, 0x0A, 0x0D, 0x20), fed in chunks.
+struct Murmur2 {
+    hash: u32,
+    chunk: [u8; 4],
+    count: usize,
+}
+
+impl Murmur2 {
+    const M: u32 = 0x5bd1_e995;
+    const R: u32 = 24;
+
+    fn new(length: u32) -> Self {
+        Self { hash: 1 ^ length, chunk: [0; 4], count: 0 }
+    }
+
+    fn update(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            if matches!(byte, 0x09 | 0x0a | 0x0d | 0x20) {
+                continue;
+            }
+            self.chunk[self.count] = byte;
+            self.count += 1;
+            if self.count == 4 {
+                self.mix(u32::from_le_bytes(self.chunk));
+                self.count = 0;
+            }
+        }
+    }
+
+    fn mix(&mut self, k: u32) {
+        let mut k = k.wrapping_mul(Self::M);
+        k ^= k >> Self::R;
+        k = k.wrapping_mul(Self::M);
+        self.hash = self.hash.wrapping_mul(Self::M) ^ k;
+    }
+
+    fn finish(mut self) -> u32 {
+        if self.count == 3 {
+            self.hash ^= u32::from(self.chunk[2]) << 16;
+        }
+        if self.count >= 2 {
+            self.hash ^= u32::from(self.chunk[1]) << 8;
+        }
+        if self.count >= 1 {
+            self.hash ^= u32::from(self.chunk[0]);
+            self.hash = self.hash.wrapping_mul(Self::M);
+        }
+        self.hash ^= self.hash >> 13;
+        self.hash = self.hash.wrapping_mul(Self::M);
+        self.hash ^= self.hash >> 15;
+        self.hash
     }
 }
 
@@ -778,6 +874,26 @@ mod tests {
             super::Io::file_sha1(path.to_string_lossy().into_owned()).await.unwrap(),
             "a9993e364706816aba3e25717850c26c9cd0d89d"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn fingerprints_file_like_curseforge() {
+        let dir = temp_dir("fingerprint");
+        let path = dir.join("a.jar");
+        // Same values the CurseForge API documents and tools/check-mods pins.
+        for (bytes, expected) in [
+            (&b"hello"[..], 2_788_266_382u32),
+            (&b"abc"[..], 1_621_425_345),
+            (&b""[..], 1_540_447_798),
+            (&b"a b\tc\n"[..], 1_621_425_345),
+        ] {
+            std::fs::write(&path, bytes).unwrap();
+            assert_eq!(
+                super::Io::file_fingerprint(path.to_string_lossy().into_owned()).await.unwrap(),
+                expected
+            );
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

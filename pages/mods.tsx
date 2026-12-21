@@ -210,7 +210,7 @@ export function ModsPage(props: {
     try {
       answer = await AlertDialog.show({
         title: "更新自己安装的模组",
-        description: `将从 Modrinth 检查 ${entries.length} 个自己安装的模组，用兼容 Minecraft ${props.instance.gameVersion} 的最新版本替换；启用状态保留。`,
+        description: `将从 Modrinth 检查 ${entries.length} 个自己安装的模组，Modrinth 未收录的改从 CurseForge 查找，用兼容 Minecraft ${props.instance.gameVersion} 的最新版本替换；启用状态保留。`,
         actions: [
           { id: "cancel", label: "取消", role: "cancel" },
           { id: "update", label: "更新" },
@@ -233,7 +233,7 @@ export function ModsPage(props: {
       const parts: string[] = [];
       if (result.updated.length > 0) parts.push(`已更新 ${result.updated.length} 个模组`);
       if (result.current > 0) parts.push(`${result.current} 个已是最新版本`);
-      if (result.skipped > 0) parts.push(`${result.skipped} 个未在 Modrinth 找到兼容版本`);
+      if (result.skipped > 0) parts.push(`${result.skipped} 个未在 Modrinth 或 CurseForge 找到兼容版本`);
       notice.set(parts.length === 0 ? "没有需要更新的模组" : parts.join("，"));
       if (result.failed.length > 0) {
         problem.set(result.failed.map((failure) => `${failure.name}：${failure.reason}`).join("；"));
@@ -423,7 +423,7 @@ export function ModsPage(props: {
                 testID="mods-group-user"
                 title="自己安装的模组"
                 count={userMods().length}
-                hint="通过“添加模组”或 Modrinth 安装"
+                hint="通过“添加模组”或发现页安装"
                 updateTestID="mods-update-user"
                 updateLabel="更新自己安装的模组"
                 busyLabel="正在更新…"

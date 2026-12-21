@@ -1,7 +1,14 @@
 import { randomUUID } from "crypto";
 import fs from "fs/promises";
-import { fileSha1, zipExtract, zipNames } from "creeper-native";
+import { fileFingerprint, fileSha1, zipExtract, zipNames } from "creeper-native";
 import { entryName } from "../archive";
+import {
+  curseForgeFilesByFingerprint,
+  curseForgeModBySlug,
+  curseForgeVersions,
+  searchCurseForge,
+  searchCurseForgeByName,
+} from "../curseforge/api";
 import { readContentRecord, recordInstalledContent } from "../installed-content";
 import { listMods } from "../minecraft/mods";
 import type { ModEntry } from "../minecraft/types";
@@ -84,13 +91,39 @@ async function matchingInstalledMods(
   });
 }
 
+/** Where a user mod's update was found: its project on the source, every version it has, and the version installed now. */
+interface UserModMatch {
+  source: "modrinth" | "curseforge";
+  projectId: string;
+  current?: ModrinthVersion;
+  versions: ModrinthVersion[];
+}
+
+/** The CurseForge mod slug a jar's page URL names, when it links to its CurseForge page. */
+function curseForgeSlug(url: string | null): string | null {
+  if (url === null) return null;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    if (host !== "curseforge.com" && !host.endsWith(".curseforge.com")) return null;
+    const segments = parsed.pathname.split("/").filter((segment) => segment !== "");
+    if (segments.length < 3 || segments[0].toLowerCase() !== "minecraft") return null;
+    if (segments[1].toLowerCase() !== "mc-mods") return null;
+    return decodeURIComponent(segments[2]).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Replaces each user mod with the newest Modrinth version that runs on the
- * instance, found by the file's SHA-1 and kept enabled or disabled as it was.
- * Other files of the same mod (an older copy, or one the modpack wrote under
- * another name) are removed so only the updated copy remains. A mod Modrinth
- * does not know, or that has no compatible version, is left alone; one
- * failure does not stop the others.
+ * Replaces each user mod with the newest version that runs on the instance,
+ * found by the file's SHA-1 on Modrinth; a mod Modrinth does not index (or
+ * fails to answer for) is looked up on CurseForge by its fingerprint, then by
+ * the CurseForge page the jar names, then by its name. The mod keeps its
+ * enabled or disabled state. Other files of the same mod (an older copy, or
+ * one the modpack wrote under another name) are removed so only the updated
+ * copy remains. A mod neither source knows, or that has no compatible
+ * version, is left alone; one failure does not stop the others.
  */
 export async function updateUserMods(
   gameVersion: string,
@@ -102,37 +135,200 @@ export async function updateUserMods(
   if (mods.length === 0) return result;
   const directory = mods[0].path.slice(0, Math.max(0, mods[0].path.lastIndexOf("/")));
   const instancePath = directory.slice(0, Math.max(0, directory.lastIndexOf("/")));
-  const caches = new Map<string, Promise<ModrinthVersion[]>>();
+  const compatible = (versions: ModrinthVersion[]): ModrinthVersion | null =>
+    pickNewestCompatibleVersion(versions, gameVersion, loader);
+
+  const versionCaches = new Map<string, Promise<ModrinthVersion[]>>();
+  const versionsOf = (
+    source: "modrinth" | "curseforge",
+    projectId: string,
+    lookup: (id: string, signal?: AbortSignal) => Promise<ModrinthVersion[]>,
+  ): Promise<ModrinthVersion[]> => {
+    const key = `${source}:${projectId}`;
+    let versions = versionCaches.get(key);
+    if (!versions) {
+      versions = lookup(projectId, signal);
+      versionCaches.set(key, versions);
+    }
+    return versions;
+  };
+
+  // Modrinth's hash index is asked once per distinct file; CurseForge's
+  // fingerprint index is asked for the files Modrinth did not know.
+  const hashes = new Map<string, Promise<ModrinthVersion | null>>();
+  const modrinthFile = (sha1: string): Promise<ModrinthVersion | null> => {
+    let pending = hashes.get(sha1);
+    if (!pending) {
+      pending = versionByFileHash(sha1, signal);
+      hashes.set(sha1, pending);
+    }
+    return pending;
+  };
+  const fingerprints = new Map<string, number>();
+  const modCurseForgeFiles = new Map<string, ModrinthVersion | null>();
+
+  // The CurseForge project the jar's metadata names (by slug, else by a mod
+  // of the same name) and every version it has: the file the jar's SHA-1
+  // names is the one installed (none when the list does not name its hash).
+  const fromCurseForgeProject = async (
+    find: () => Promise<string | null>,
+    sha1: string,
+  ): Promise<UserModMatch | null> => {
+    const projectId = await find();
+    if (projectId === null) return null;
+    const versions = await versionsOf("curseforge", projectId, curseForgeVersions);
+    if (versions.length === 0) return null;
+    const current = versions.find((version) => version.files.some((file) => file.hashes.sha1 === sha1));
+    return { source: "curseforge", projectId, current, versions };
+  };
+  const installedContent = await readContentRecord(instancePath).catch(() => []);
+
   const keepByModId = new Map<string, string>();
   const keepByProject = new Map<string, string>();
   const projectByPath = new Map<string, string>();
-  const recorded = new Map<string, { version: ModrinthVersion; title: string }>();
+  const recorded = new Map<
+    string,
+    { source: "modrinth" | "curseforge"; projectId: string; version: ModrinthVersion; title: string }
+  >();
   for (const mod of mods) {
     try {
       const sha1 = await fileSha1(mod.path);
-      const installed = await versionByFileHash(sha1, signal);
-      const projectId = installed?.projectId;
-      if (!installed || !projectId) {
+      let match: UserModMatch | null = null;
+      let modrinthFailure: unknown = null;
+      try {
+        const found = await modrinthFile(sha1);
+        if (found && found.projectId) {
+          match = {
+            source: "modrinth",
+            projectId: found.projectId,
+            current: found,
+            versions: await versionsOf("modrinth", found.projectId, projectVersions),
+          };
+        }
+      } catch (failure) {
+        if (signal?.aborted) throw failure;
+        modrinthFailure = failure;
+      }
+      if (match === null) {
+        const relative = mod.path.startsWith(`${instancePath}/`) ? mod.path.slice(instancePath.length + 1) : "";
+        const installedEntry = installedContent.find(
+          (entry) =>
+            entry.kind === "mod" &&
+            entry.source === "curseforge" &&
+            entry.projectId !== "" &&
+            entry.files.some((file) => enabledModName(file) === enabledModName(relative)),
+        );
+        if (installedEntry) {
+          try {
+            const versions = await versionsOf("curseforge", installedEntry.projectId, curseForgeVersions);
+            if (versions.length > 0) {
+              const current =
+                versions.find((version) => version.files.some((file) => file.hashes.sha1 === sha1)) ??
+                versions.find((version) => version.id === installedEntry.versionId);
+              match = { source: "curseforge", projectId: installedEntry.projectId, current, versions };
+            }
+          } catch (failure) {
+            if (signal?.aborted) throw failure;
+          }
+        }
+      }
+      if (match === null) {
+        try {
+          let fingerprint = fingerprints.get(mod.path);
+          if (fingerprint === undefined) {
+            fingerprint = await fileFingerprint(mod.path);
+            fingerprints.set(mod.path, fingerprint);
+          }
+          let fingerprinted = modCurseForgeFiles.get(`${fingerprint}`);
+          if (fingerprinted === undefined) {
+            const matched = await curseForgeFilesByFingerprint([fingerprint], signal);
+            fingerprinted = matched.get(fingerprint) ?? null;
+            modCurseForgeFiles.set(`${fingerprint}`, fingerprinted);
+          }
+          if (fingerprinted && fingerprinted.projectId) {
+            match = {
+              source: "curseforge",
+              projectId: fingerprinted.projectId,
+              current: fingerprinted,
+              versions: await versionsOf("curseforge", fingerprinted.projectId, curseForgeVersions),
+            };
+          }
+        } catch (failure) {
+          if (signal?.aborted) throw failure;
+        }
+      }
+      if (match === null) {
+        let slug: string | null = null;
+        let jarModId: string | null = null;
+        try {
+          const info = readModJarFile(mod.path, mod.title);
+          slug = curseForgeSlug(info.homepageUrl);
+          jarModId = info.modId;
+        } catch {
+          // An unreadable jar is matched by its title alone.
+        }
+        if (slug !== null) {
+          try {
+            match = await fromCurseForgeProject(
+              async () => (await curseForgeModBySlug(slug, signal))?.id ?? null,
+              sha1,
+            );
+          } catch (failure) {
+            if (signal?.aborted) throw failure;
+          }
+        }
+        if (match === null) {
+          const base = mod.name.replace(/\.disabled$/i, "").replace(/\.jar$/i, "");
+          const names = [mod.title, jarModId ?? "", base].map((name) => name.trim()).filter((name) => name !== "");
+          const targets = new Set(names.map((name) => name.toLowerCase().replace(/[^a-z0-9]/g, "")));
+          for (const name of names) {
+            if (match !== null) break;
+            try {
+              match = await fromCurseForgeProject(async () => {
+                // Only a mod named alike is trusted; a search hit of another name is not this jar's project.
+                let hits = (await searchCurseForge("mod", name, { signal }).catch((failure) => {
+                  if (signal?.aborted) throw failure;
+                  return null;
+                }))?.hits;
+                if (hits === undefined || hits.length === 0) {
+                  hits = (await searchCurseForgeByName(name, signal).catch((failure) => {
+                    if (signal?.aborted) throw failure;
+                    return null;
+                  }))?.hits;
+                }
+                return (
+                  hits?.find((hit) => {
+                    const title = hit.title.toLowerCase().replace(/[^a-z0-9]/g, "");
+                    const slug = hit.slug.toLowerCase().replace(/[^a-z0-9]/g, "");
+                    return targets.has(title) || targets.has(slug);
+                  })?.id ?? null
+                );
+              }, sha1);
+            } catch (failure) {
+              if (signal?.aborted) throw failure;
+            }
+          }
+        }
+      }
+      if (match === null) {
+        if (modrinthFailure !== null) throw modrinthFailure;
         result.skipped++;
         continue;
       }
-      projectByPath.set(mod.path, projectId);
-      let versions = caches.get(projectId);
-      if (!versions) {
-        versions = projectVersions(projectId, signal);
-        caches.set(projectId, versions);
-      }
-      const next = pickNewestCompatibleVersion(await versions, gameVersion, loader);
+      const { projectId, current, source } = match;
+      const projectKey = `${source}:${projectId}`;
+      projectByPath.set(mod.path, projectKey);
+      const next = compatible(match.versions);
       if (!next) {
         result.skipped++;
         continue;
       }
       const oldModId = readModId(mod.path, mod.title);
-      if (next.id === installed.id) {
+      if (current !== undefined && next.id === current.id) {
         result.current++;
         if (oldModId !== null) keepByModId.set(oldModId, mod.path);
-        keepByProject.set(projectId, mod.path);
-        recorded.set(projectId, { version: next, title: mod.title });
+        keepByProject.set(projectKey, mod.path);
+        recorded.set(projectKey, { source, projectId, version: next, title: mod.title });
         continue;
       }
       const file = next.files.find((entry) => entry.primary) ?? next.files[0];
@@ -162,12 +358,21 @@ export async function updateUserMods(
       }
       if (target !== mod.path) await removeModFiles(instancePath, [mod.path]);
       if (newModId !== null) keepByModId.set(newModId, target);
-      keepByProject.set(projectId, target);
-      recorded.set(projectId, { version: next, title: mod.title });
+      projectByPath.set(target, projectKey);
+      keepByProject.set(projectKey, target);
+      recorded.set(projectKey, { source, projectId, version: next, title: mod.title });
+      let from = current?.versionNumber ?? "";
+      if (from === "") {
+        try {
+          from = readModJarFile(mod.path, mod.title).version ?? "";
+        } catch {
+          // A jar without metadata still updates; its old version is just unknown.
+        }
+      }
       result.updated.push({
         name: mod.name,
         title: mod.title,
-        from: installed.versionNumber,
+        from,
         to: next.versionNumber,
       });
     } catch (failure) {
@@ -195,19 +400,19 @@ export async function updateUserMods(
     }
   }
   await pruneModpackRecord(instancePath, removed);
-  for (const [projectId, info] of recorded) {
-    const keep = keepByProject.get(projectId);
+  for (const [projectKey, info] of recorded) {
+    const keep = keepByProject.get(projectKey);
     if (keep === undefined) continue;
     const relative = keep.startsWith(`${instancePath}/`) ? keep.slice(instancePath.length + 1) : keep;
     await recordInstalledContent(instancePath, {
       kind: "mod",
-      projectId,
+      projectId: info.projectId,
       slug: "",
       title: info.title,
       versionId: info.version.id,
       versionNumber: info.version.versionNumber,
       files: [relative],
-      source: "modrinth",
+      source: info.source,
     }).catch(() => undefined);
   }
   return result;
