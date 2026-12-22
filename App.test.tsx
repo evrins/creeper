@@ -1529,23 +1529,20 @@ test("does not filter searches by the selected instance's Minecraft version", as
     await screen.waitUntil(() => searches.length === 1);
     const initial = facetsOf(searches[0]);
     expect(initial.flat().filter((facet) => facet.startsWith("versions:"))).toEqual([]);
-    expect(initial).toContainEqual(["project_type:modpack"]);
+    expect(initial).toContainEqual(["project_type:mod"]);
+    expect(initial).toContainEqual(["categories:fabric"]);
 
     await screen.press("id:discover-instance:Older Test");
     await screen.waitUntil(() => screen.accessibility("id:discover-instance:Older Test")?.selected === true);
 
-    const kinds = ["mod", "resourcepack", "shader", "datapack", "world"] as const;
+    const kinds = ["modpack", "resourcepack", "shader", "datapack", "world"] as const;
     for (const [index, kind] of kinds.entries()) {
       await screen.press(`id:discover-kind:${kind}`);
       await screen.waitUntil(() => screen.accessibility(`id:discover-kind:${kind}`)?.selected === true);
       await screen.waitUntil(() => searches.length === index + 2);
       const facets = facetsOf(searches[index + 1]);
       expect(facets.flat().filter((facet) => facet.startsWith("versions:"))).toEqual([]);
-      if (kind === "mod") {
-        expect(facets).toContainEqual(["categories:fabric"]);
-      } else {
-        expect(facets.flat()).not.toContain("categories:fabric");
-      }
+      expect(facets.flat()).not.toContain("categories:fabric");
       if (kind === "world") expect(facets).toContainEqual(["categories:worldgen"]);
     }
   } finally {
@@ -1588,7 +1585,7 @@ test("filters searches by the version chosen in the dropdown", async () => {
     await screen.press("role:option[1.20.1]");
     await screen.waitUntil(() => searches.length === 2);
     expect(facetsOf(searches[1])).toContainEqual(["versions:1.20.1"]);
-    expect(facetsOf(searches[1])).toContainEqual(["project_type:modpack"]);
+    expect(facetsOf(searches[1])).toContainEqual(["project_type:mod"]);
 
     await screen.press("role:combobox[搜索的 Minecraft 版本]");
     await screen.waitFor("role:option[全部版本]");
@@ -1989,6 +1986,7 @@ test("creates a game instance from a modpack", async () => {
       },
     });
     await screen.press("id:discover");
+    await screen.press("id:discover-kind:modpack");
     await screen.waitFor("id:discover-new-instance");
     await screen.waitUntil(() => screen.accessibility("id:discover-new-instance")?.selected === true);
     await screen.type("id:discover-instance-name", "My Adventure");
@@ -2138,6 +2136,7 @@ test("installs a world archive and a modpack's files and overrides", async () =>
     });
     await screen.waitFor("text:Discover Test");
     await screen.press("id:discover");
+    await screen.press("id:discover-kind:modpack");
     await screen.waitFor("text:Adventure");
     screen.onDialog(() => "安装");
     await screen.press("id:discover-install:adventure");
@@ -2244,6 +2243,7 @@ test("updates an installed modpack and removes the files it no longer carries", 
     });
     await screen.waitFor("text:Discover Test");
     await screen.press("id:discover");
+    await screen.press("id:discover-kind:modpack");
     await screen.waitFor("text:Adventure");
     screen.onDialog(() => "安装");
     await screen.press("id:discover-install:adventure");
@@ -2331,6 +2331,7 @@ test("refuses to update a modpack to another Minecraft version", async () => {
     });
     await screen.waitFor("text:Discover Test");
     await screen.press("id:discover");
+    await screen.press("id:discover-kind:modpack");
     await screen.waitFor("text:Adventure");
     screen.onDialog(() => "安装");
     await screen.press("id:discover-install:adventure");

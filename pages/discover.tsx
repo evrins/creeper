@@ -41,7 +41,7 @@ export function DiscoverPage(props: {
   /** Called with a new instance's folder once a modpack creates one. */
   onInstalled: (folder: string) => void;
 }) {
-  const request = signal<SearchRequest>({ source: "modrinth", kind: "modpack", query: "", sort: "relevance", nonce: 0 });
+  const request = signal<SearchRequest>({ source: "modrinth", kind: "mod", query: "", sort: "relevance", nonce: 0 });
   const kind = computed(() => request().kind);
   const chosenInstanceInput = signal(props.defaultIndex);
   const chosenInstance = computed(() => {

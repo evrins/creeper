@@ -8,8 +8,8 @@ export type SearchSort = "relevance" | "popularity" | "downloads" | "name" | "up
 export type ContentKind = "modpack" | "mod" | "world" | "resourcepack" | "shader" | "datapack";
 
 export const CONTENT_KINDS: { kind: ContentKind; label: string; projectType: string }[] = [
-  { kind: "modpack", label: "整合包", projectType: "modpack" },
   { kind: "mod", label: "模组", projectType: "mod" },
+  { kind: "modpack", label: "整合包", projectType: "modpack" },
   // Modrinth has no world-save project type: its world content is tagged
   // `worldgen`, and a downloaded zip is a save or a datapack.
   { kind: "world", label: "世界", projectType: "mod" },
