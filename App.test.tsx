@@ -1553,6 +1553,54 @@ test("does not filter searches by the selected instance's Minecraft version", as
   }
 });
 
+test("filters searches by the version chosen in the dropdown", async () => {
+  const root = await discoverFixture();
+  const searches: URL[] = [];
+  const facetsOf = (url: URL): string[][] => JSON.parse(url.searchParams.get("facets") ?? "[]");
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://piston-meta.mojang.com/mc/game/version_manifest_v2.json": {
+          body: {
+            latest: { release: "1.21.4", snapshot: "25w01a" },
+            versions: [
+              { id: "1.21.4", type: "release", url: "https://piston-meta.mojang.com/v1/1.21.4.json", release_time: "" },
+              { id: "1.20.1", type: "release", url: "https://piston-meta.mojang.com/v1/1.20.1.json", release_time: "" },
+            ],
+          },
+        },
+        "GET https://api.modrinth.com/v2/search*": (request) => {
+          searches.push(new URL(request.url));
+          return { body: { hits: [], total_hits: 0 } };
+        },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.waitUntil(() => searches.length === 1);
+    expect(facetsOf(searches[0]).flat()).not.toContain("versions:1.20.1");
+
+    await screen.press("role:combobox[搜索的 Minecraft 版本]");
+    await screen.waitFor("role:option[1.20.1]");
+    await screen.press("role:option[1.20.1]");
+    await screen.waitUntil(() => searches.length === 2);
+    expect(facetsOf(searches[1])).toContainEqual(["versions:1.20.1"]);
+    expect(facetsOf(searches[1])).toContainEqual(["project_type:modpack"]);
+
+    await screen.press("role:combobox[搜索的 Minecraft 版本]");
+    await screen.waitFor("role:option[全部版本]");
+    await screen.press("role:option[全部版本]");
+    await screen.waitUntil(() => searches.length === 3);
+    expect(facetsOf(searches[2]).flat()).not.toContain("versions:1.20.1");
+  } finally {
+    await removeTree(root);
+  }
+});
+
 test("installs required dependencies and offers optional ones", async () => {
   const root = await discoverFixture();
   const instance = `${root}/versions/Discover Test`;

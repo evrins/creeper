@@ -1,9 +1,9 @@
 import { Text, token, View } from "nsh";
-import { Input } from "nsh/base";
+import { Input, Select } from "nsh/base";
 import type { Instance } from "../../minecraft";
 import { CONTENT_KINDS, SEARCH_SORTS, type ContentKind, type ContentSource, type SearchSort } from "../../modrinth";
 import { CONTENT_SOURCES, sourceName } from "../../sources";
-import { backdropMuted, buttonShadow, corner, monoFont } from "../../skin";
+import { backdropDanger, backdropMuted, buttonShadow, corner, monoFont } from "../../skin";
 
 export function DiscoverTargetBar(props: {
   instances: Instance[];
@@ -11,6 +11,10 @@ export function DiscoverTargetBar(props: {
   source: ContentSource;
   kind: ContentKind;
   sort: SearchSort;
+  gameVersion: string | null;
+  versions: string[];
+  versionsLoading: boolean;
+  versionsError: string | null;
   newModpack: boolean;
   chosenInstance: number;
   chosenRoot: number;
@@ -27,6 +31,8 @@ export function DiscoverTargetBar(props: {
   onChangeKind: (kind: ContentKind) => void;
   onChangeSource: (source: ContentSource) => void;
   onChangeSort: (sort: SearchSort) => void;
+  onChangeGameVersion: (version: string | null) => void;
+  onOpenVersions: () => void;
   onSelectWorld: (name: string) => void;
 }) {
   return (
@@ -196,6 +202,68 @@ export function DiscoverTargetBar(props: {
             color: token("foreground"),
           }}
         />
+        <Text style={{ fontSize: 11, fontWeight: 600, color: backdropMuted() }}>版本</Text>
+        <Select
+          accessibilityLabel="搜索的 Minecraft 版本"
+          items={[
+            { value: "all", title: "全部版本" },
+            ...props.versions.map((version) => ({ value: version, title: version })),
+          ]}
+          value={props.gameVersion ?? "all"}
+          onChange={(event) => {
+            const value = event.value;
+            props.onChangeGameVersion(value === null || value === "all" ? null : value);
+          }}
+          onOpenChange={(event) => {
+            if (event.open) props.onOpenVersions();
+          }}
+          searchable
+          searchTestID="discover-game-version-search"
+          searchAccessibilityLabel="搜索 Minecraft 版本"
+          searchPlaceholder="筛选版本…"
+          placeholder="全部版本"
+          popupStyle={{
+            borderRadius: corner(10),
+            borderWidth: 1,
+            borderColor: token("border"),
+            backgroundColor: token("card"),
+          }}
+          itemStyle={{ fontSize: 11, fontFamily: monoFont(), color: token("foreground") }}
+          trigger={
+            <View
+              testID="discover-game-version"
+              hoverStyle={{ backgroundColor: token("muted") }}
+              style={{
+                height: 40,
+                minWidth: 116,
+                paddingHorizontal: 12,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                borderRadius: corner(10),
+                borderWidth: 1,
+                borderColor: token("input"),
+                backgroundColor: token("background"),
+              }}
+            >
+              <Text style={{ fontSize: 11, fontFamily: monoFont(), color: token("foreground") }}>
+                {props.gameVersion ?? "全部版本"}
+              </Text>
+              <Text style={{ fontSize: 9, color: token("muted-foreground") }}>▾</Text>
+            </View>
+          }
+          renderItem={(entry) => (
+            <View testID={`discover-game-version-option:${entry.value}`}>
+              <Text style={{ fontSize: 11, fontFamily: monoFont(), color: token("foreground") }}>{entry.title}</Text>
+            </View>
+          )}
+        />
+        {props.versionsLoading ? (
+          <Text style={{ fontSize: 10, color: backdropMuted() }}>加载版本…</Text>
+        ) : props.versionsError ? (
+          <Text style={{ fontSize: 10, color: backdropDanger() }}>版本列表加载失败</Text>
+        ) : null}
         <View
           testID="discover-submit"
           role="button"

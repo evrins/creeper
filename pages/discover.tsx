@@ -1,4 +1,5 @@
 import { computed, linkedSignal, openUrl, resource, Scroll, signal, Text, token, View } from "nsh";
+import { fetchVersionManifest } from "../install";
 import type { Instance } from "../minecraft";
 import {
   CONTENT_KINDS,
@@ -27,7 +28,7 @@ import { DiscoverTargetBar } from "./discover/target-bar";
 import { VersionPickerOverlay, type VersionChoice } from "./discover/version-picker";
 
 type SearchRequest = { source: ContentSource; kind: ContentKind; query: string; sort: SearchSort; nonce: number };
-type SearchSource = { request: SearchRequest; loader: string | null };
+type SearchSource = { request: SearchRequest; loader: string | null; gameVersion: string | null };
 
 /** How close to the end of the list, in points, the next page starts loading. */
 const LOAD_MORE_DISTANCE = 300;
@@ -80,16 +81,36 @@ export function DiscoverPage(props: {
     return data && instance && data.path === instance.path ? data.names : [];
   });
   const searchLoader = computed(() => (kind() === "mod" ? loaderOf(target()?.loader ?? "") : null));
+  const searchGameVersion = signal<string | null>(null);
+  const versionsOpen = signal(false);
+  const manifest = resource(
+    () => (versionsOpen() ? true : null),
+    async (_, info) => fetchVersionManifest(info.signal),
+  );
+  const searchVersions = computed(() => {
+    const listed = (manifest()?.versions ?? [])
+      .filter((entry) => entry.type === "release" || entry.type === "snapshot")
+      .map((entry) => entry.id);
+    const installed = props.instances.map((entry) => entry.gameVersion).filter((id) => id !== "");
+    return [...new Set([...installed, ...listed])];
+  });
+  const versionsLoading = computed(() => manifest.state() === "pending" || manifest.state() === "refreshing");
+  const versionsError = computed(() => {
+    const problem = manifest.error();
+    return problem === undefined ? null : message(problem);
+  });
   const contentSource = computed(() => request().source);
   const searchSource = computed<SearchSource>(() => ({
     request: request(),
     loader: searchLoader(),
+    gameVersion: searchGameVersion(),
   }));
   const search = resource(
     () => searchSource(),
     (source, info) =>
       searchContent(source.request.source, source.request.kind, source.request.query, {
         loader: source.loader,
+        gameVersion: source.gameVersion,
         sort: source.request.sort,
         signal: info.signal,
       }),
@@ -172,6 +193,20 @@ export function DiscoverPage(props: {
     problem.set(null);
   }
 
+  function changeGameVersion(next: string | null) {
+    if (next === searchGameVersion()) return;
+    searchGameVersion.set(next);
+    extra.set(null);
+    moreError.set(null);
+    notice.set(null);
+    problem.set(null);
+  }
+
+  function openVersions() {
+    versionsOpen.set(true);
+    if (manifest.state() === "errored") manifest.refetch();
+  }
+
   function changeKind(next: ContentKind) {
     request.update((previous) => ({ ...previous, kind: next, query: "", nonce: previous.nonce + 1 }));
     draft.set("");
@@ -200,6 +235,7 @@ export function DiscoverPage(props: {
       const next = await searchContent(source.request.source, source.request.kind, source.request.query, {
         offset,
         loader: source.loader,
+        gameVersion: source.gameVersion,
         sort: source.request.sort,
       });
       if (searchSource() !== source) return;
@@ -302,6 +338,10 @@ export function DiscoverPage(props: {
         source={contentSource()}
         kind={kind()}
         sort={request().sort}
+        gameVersion={searchGameVersion()}
+        versions={searchVersions()}
+        versionsLoading={versionsLoading()}
+        versionsError={versionsError()}
         newModpack={newModpack()}
         chosenInstance={chosenInstance()}
         chosenRoot={chosenRoot()}
@@ -326,6 +366,8 @@ export function DiscoverPage(props: {
         onChangeKind={changeKind}
         onChangeSource={changeSource}
         onChangeSort={changeSort}
+        onChangeGameVersion={changeGameVersion}
+        onOpenVersions={openVersions}
         onSelectWorld={(name) => chosenWorld.set(name)}
       />
 
