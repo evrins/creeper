@@ -273,6 +273,22 @@ export async function curseforgeJson(url: string, signal?: AbortSignal): Promise
   return response.json();
 }
 
+/** Minecraft versions CurseForge lists, newest first. */
+export async function curseForgeGameVersions(signal?: AbortSignal): Promise<string[]> {
+  const body = record(await curseforgeJson(`${CURSEFORGE_API}/minecraft/version`, signal));
+  const data = Array.isArray(body?.data) ? body.data : [];
+  const versions: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of data) {
+    const entry = record(raw);
+    const version = text(entry?.versionString) || text(entry?.name);
+    if (version === "" || seen.has(version)) continue;
+    seen.add(version);
+    versions.push(version);
+  }
+  return versions;
+}
+
 /** Projects of one kind, most relevant first; an empty query lists popular ones. */
 export async function searchCurseForge(
   kind: ContentKind,

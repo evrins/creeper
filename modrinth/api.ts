@@ -164,6 +164,22 @@ export function projectPageUrl(kind: ContentKind, slug: string): string {
   return `https://modrinth.com/${projectType}/${encodeURIComponent(slug)}`;
 }
 
+/** Major Minecraft versions Modrinth lists, newest first: releases only, no snapshots. */
+export async function gameVersions(signal?: AbortSignal): Promise<string[]> {
+  const body = await json(`${API}/tag/game_version`, signal);
+  if (!Array.isArray(body)) return [];
+  const versions: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of body) {
+    const entry = record(raw);
+    const version = text(entry?.version);
+    if (version === "" || entry?.major !== true || seen.has(version)) continue;
+    seen.add(version);
+    versions.push(version);
+  }
+  return versions;
+}
+
 /** Projects of one kind, most relevant first; an empty query lists popular ones. */
 export async function searchProjects(
   kind: ContentKind,

@@ -1564,14 +1564,12 @@ test("filters searches by the version chosen in the dropdown", async () => {
       height: 800,
       storage: { "creeper.gameDirs": JSON.stringify([root]) },
       network: {
-        "GET https://piston-meta.mojang.com/mc/game/version_manifest_v2.json": {
-          body: {
-            latest: { release: "1.21.4", snapshot: "25w01a" },
-            versions: [
-              { id: "1.21.4", type: "release", url: "https://piston-meta.mojang.com/v1/1.21.4.json", release_time: "" },
-              { id: "1.20.1", type: "release", url: "https://piston-meta.mojang.com/v1/1.20.1.json", release_time: "" },
-            ],
-          },
+        "GET https://api.modrinth.com/v2/tag/game_version": {
+          body: [
+            { version: "25w01a", version_type: "snapshot", date: "2025-01-01T10:00:00Z", major: false },
+            { version: "1.21.4", version_type: "release", date: "2024-12-03T10:00:00Z", major: true },
+            { version: "1.20.1", version_type: "release", date: "2023-06-12T10:00:00Z", major: true },
+          ],
         },
         "GET https://api.modrinth.com/v2/search*": (request) => {
           searches.push(new URL(request.url));
@@ -1586,6 +1584,7 @@ test("filters searches by the version chosen in the dropdown", async () => {
 
     await screen.press("role:combobox[搜索的 Minecraft 版本]");
     await screen.waitFor("role:option[1.20.1]");
+    expect(screen.shows("role:option[25w01a]")).toBe(false);
     await screen.press("role:option[1.20.1]");
     await screen.waitUntil(() => searches.length === 2);
     expect(facetsOf(searches[1])).toContainEqual(["versions:1.20.1"]);
@@ -1596,6 +1595,44 @@ test("filters searches by the version chosen in the dropdown", async () => {
     await screen.press("role:option[全部版本]");
     await screen.waitUntil(() => searches.length === 3);
     expect(facetsOf(searches[2]).flat()).not.toContain("versions:1.20.1");
+  } finally {
+    await removeTree(root);
+  }
+});
+
+test("shows the latest 10 versions by default and searches older ones", async () => {
+  const root = await discoverFixture();
+  const versions = Array.from({ length: 12 }, (_, index) => `1.21.${12 - index}`);
+  try {
+    const screen = await open("./App.tsx", {
+      platform: "macos",
+      width: 1160,
+      height: 800,
+      storage: { "creeper.gameDirs": JSON.stringify([root]) },
+      network: {
+        "GET https://api.modrinth.com/v2/tag/game_version": {
+          body: [
+            ...versions.map((version, index) => ({
+              version,
+              version_type: "release",
+              date: `2025-01-${String(12 - index).padStart(2, "0")}T00:00:00Z`,
+              major: true,
+            })),
+            { version: "25w01a", version_type: "snapshot", date: "2025-01-01T00:00:00Z", major: false },
+          ],
+        },
+        "GET https://api.modrinth.com/v2/search*": { body: { hits: [], total_hits: 0 } },
+      },
+    });
+    await screen.waitFor("text:Discover Test");
+    await screen.press("id:discover");
+    await screen.press("role:combobox[搜索的 Minecraft 版本]");
+    await screen.waitFor("role:option[1.21.12]");
+    expect(screen.shows("role:option[1.21.3]")).toBe(true);
+    expect(screen.shows("role:option[1.21.2]")).toBe(false);
+    expect(screen.shows("role:option[25w01a]")).toBe(false);
+    await screen.type("id:discover-game-version-search", "1.21.2");
+    await screen.waitFor("role:option[1.21.2]");
   } finally {
     await removeTree(root);
   }

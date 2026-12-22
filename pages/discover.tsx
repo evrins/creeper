@@ -1,5 +1,4 @@
 import { computed, linkedSignal, openUrl, resource, Scroll, signal, Text, token, View } from "nsh";
-import { fetchVersionManifest } from "../install";
 import type { Instance } from "../minecraft";
 import {
   CONTENT_KINDS,
@@ -14,6 +13,7 @@ import {
   type SearchSort,
 } from "../modrinth";
 import {
+  gameVersionsFor,
   projectPageUrlFor,
   searchContent,
   sourceName,
@@ -81,25 +81,18 @@ export function DiscoverPage(props: {
     return data && instance && data.path === instance.path ? data.names : [];
   });
   const searchLoader = computed(() => (kind() === "mod" ? loaderOf(target()?.loader ?? "") : null));
+  const contentSource = computed(() => request().source);
   const searchGameVersion = signal<string | null>(null);
   const versionsOpen = signal(false);
-  const manifest = resource(
-    () => (versionsOpen() ? true : null),
-    async (_, info) => fetchVersionManifest(info.signal),
+  const versions = resource(
+    () => (versionsOpen() ? contentSource() : null),
+    async (source, info) => gameVersionsFor(source, info.signal),
   );
-  const searchVersions = computed(() => {
-    const listed = (manifest()?.versions ?? [])
-      .filter((entry) => entry.type === "release" || entry.type === "snapshot")
-      .map((entry) => entry.id);
-    const installed = props.instances.map((entry) => entry.gameVersion).filter((id) => id !== "");
-    return [...new Set([...installed, ...listed])];
-  });
-  const versionsLoading = computed(() => manifest.state() === "pending" || manifest.state() === "refreshing");
+  const versionsLoading = computed(() => versions.state() === "pending" || versions.state() === "refreshing");
   const versionsError = computed(() => {
-    const problem = manifest.error();
+    const problem = versions.error();
     return problem === undefined ? null : message(problem);
   });
-  const contentSource = computed(() => request().source);
   const searchSource = computed<SearchSource>(() => ({
     request: request(),
     loader: searchLoader(),
@@ -204,7 +197,7 @@ export function DiscoverPage(props: {
 
   function openVersions() {
     versionsOpen.set(true);
-    if (manifest.state() === "errored") manifest.refetch();
+    if (versions.state() === "errored") versions.refetch();
   }
 
   function changeKind(next: ContentKind) {
@@ -339,7 +332,7 @@ export function DiscoverPage(props: {
         kind={kind()}
         sort={request().sort}
         gameVersion={searchGameVersion()}
-        versions={searchVersions()}
+        versions={versions() ?? []}
         versionsLoading={versionsLoading()}
         versionsError={versionsError()}
         newModpack={newModpack()}

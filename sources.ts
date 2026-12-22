@@ -1,10 +1,10 @@
-import { curseForgeProjectPageUrl, curseForgeVersions, searchCurseForge } from "./curseforge/api";
+import { curseForgeGameVersions, curseForgeProjectPageUrl, curseForgeVersions, searchCurseForge } from "./curseforge/api";
 import {
   installCurseForgeModpackFiles,
   installCurseForgeModpackInstance,
   updateCurseForgeModpack,
 } from "./curseforge/modpacks";
-import { projectPageUrl, projectVersions, searchProjects } from "./modrinth/api";
+import { gameVersions, projectPageUrl, projectVersions, searchProjects } from "./modrinth/api";
 import {
   installModpackFiles,
   installModpackInstance,
@@ -49,6 +49,11 @@ export function searchContent(
   return source === "curseforge"
     ? searchCurseForge(kind, query, options)
     : searchProjects(kind, query, options);
+}
+
+/** Minecraft versions the source lists for search filters, newest first. */
+export function gameVersionsFor(source: ContentSource, signal?: AbortSignal): Promise<string[]> {
+  return source === "curseforge" ? curseForgeGameVersions(signal) : gameVersions(signal);
 }
 
 /** Every version of a project on its content source. */
