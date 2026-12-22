@@ -292,7 +292,6 @@ export async function searchCurseForge(
     const loaderType = LOADER_TYPES[options.loader];
     if (loaderType !== undefined) params.set("modLoaderType", String(loaderType));
   }
-  if (options.gameVersion) params.set("gameVersion", options.gameVersion);
   if (kind === "datapack") params.set("categoryId", "5193");
   const body = record(await curseforgeJson(`${CURSEFORGE_API}/mods/search?${params.toString()}`, options.signal));
   const hits = Array.isArray(body?.data)

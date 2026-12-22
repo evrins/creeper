@@ -177,8 +177,6 @@ export async function searchProjects(
       : [[`project_type:${projectType}`]];
   const loader = kind === "mod" ? options.loader ?? null : null;
   if (loader) groups.push([`categories:${loader}`]);
-  const gameVersion = options.gameVersion ?? null;
-  if (gameVersion) groups.push([`versions:${gameVersion}`]);
   const facets = JSON.stringify(groups);
   const index = SEARCH_INDEX[options.sort ?? "relevance"];
   const url =

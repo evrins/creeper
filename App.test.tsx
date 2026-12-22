@@ -1506,7 +1506,7 @@ test("installs into the instance chosen on the discover page", async () => {
   }
 });
 
-test("filters searches by the selected instance's Minecraft version", async () => {
+test("does not filter searches by the selected instance's Minecraft version", async () => {
   const root = await discoverFixture();
   await addDiscoverInstance(root, "Older Test", "1.20.1");
   const searches: URL[] = [];
@@ -1528,25 +1528,19 @@ test("filters searches by the selected instance's Minecraft version", async () =
     await screen.press("id:discover");
     await screen.waitUntil(() => searches.length === 1);
     const initial = facetsOf(searches[0]);
-    expect(initial).toContainEqual(["versions:1.21.4"]);
+    expect(initial.flat().filter((facet) => facet.startsWith("versions:"))).toEqual([]);
     expect(initial).toContainEqual(["project_type:modpack"]);
 
     await screen.press("id:discover-instance:Older Test");
     await screen.waitUntil(() => screen.accessibility("id:discover-instance:Older Test")?.selected === true);
-    await screen.waitUntil(() => searches.length === 2);
-    const changed = facetsOf(searches[1]);
-    expect(changed).toContainEqual(["versions:1.20.1"]);
-    expect(changed).not.toContainEqual(["versions:1.21.4"]);
-    expect(changed).toContainEqual(["project_type:modpack"]);
 
     const kinds = ["mod", "resourcepack", "shader", "datapack", "world"] as const;
     for (const [index, kind] of kinds.entries()) {
       await screen.press(`id:discover-kind:${kind}`);
       await screen.waitUntil(() => screen.accessibility(`id:discover-kind:${kind}`)?.selected === true);
-      await screen.waitUntil(() => searches.length === index + 3);
-      const facets = facetsOf(searches[index + 2]);
-      expect(facets).toContainEqual(["versions:1.20.1"]);
-      expect(facets).not.toContainEqual(["versions:1.21.4"]);
+      await screen.waitUntil(() => searches.length === index + 2);
+      const facets = facetsOf(searches[index + 1]);
+      expect(facets.flat().filter((facet) => facet.startsWith("versions:"))).toEqual([]);
       if (kind === "mod") {
         expect(facets).toContainEqual(["categories:fabric"]);
       } else {

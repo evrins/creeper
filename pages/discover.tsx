@@ -27,7 +27,7 @@ import { DiscoverTargetBar } from "./discover/target-bar";
 import { VersionPickerOverlay, type VersionChoice } from "./discover/version-picker";
 
 type SearchRequest = { source: ContentSource; kind: ContentKind; query: string; sort: SearchSort; nonce: number };
-type SearchSource = { request: SearchRequest; loader: string | null; gameVersion: string | null };
+type SearchSource = { request: SearchRequest; loader: string | null };
 
 /** How close to the end of the list, in points, the next page starts loading. */
 const LOAD_MORE_DISTANCE = 300;
@@ -80,19 +80,16 @@ export function DiscoverPage(props: {
     return data && instance && data.path === instance.path ? data.names : [];
   });
   const searchLoader = computed(() => (kind() === "mod" ? loaderOf(target()?.loader ?? "") : null));
-  const searchGameVersion = computed(() => target()?.gameVersion ?? null);
   const contentSource = computed(() => request().source);
   const searchSource = computed<SearchSource>(() => ({
     request: request(),
     loader: searchLoader(),
-    gameVersion: searchGameVersion(),
   }));
   const search = resource(
     () => searchSource(),
     (source, info) =>
       searchContent(source.request.source, source.request.kind, source.request.query, {
         loader: source.loader,
-        gameVersion: source.gameVersion,
         sort: source.request.sort,
         signal: info.signal,
       }),
@@ -203,7 +200,6 @@ export function DiscoverPage(props: {
       const next = await searchContent(source.request.source, source.request.kind, source.request.query, {
         offset,
         loader: source.loader,
-        gameVersion: source.gameVersion,
         sort: source.request.sort,
       });
       if (searchSource() !== source) return;
