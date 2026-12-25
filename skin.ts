@@ -122,6 +122,28 @@ const JOLICRAFT_THEME: Theme = {
 };
 
 /**
+ * A copy of `value` with every light/dark pair collapsed to its light branch on both sides.
+ * Jolicraft's palette is the same in light and dark, but the gallery spec's dark branch assumes the
+ * gallery's dark ground: an outline button's face becomes a translucent `input` wash and its edge a
+ * faint ink, so buttons turn grey whenever the system appearance is dark. Reading the light branch
+ * for both keeps one Jolicraft.
+ */
+function lightInBothModes<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((item) => lightInBothModes(item)) as unknown as T;
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    if ("light" in record && "dark" in record) {
+      const light = lightInBothModes(record.light);
+      return { ...record, light, dark: light } as unknown as T;
+    }
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(record)) out[key] = lightInBothModes(item);
+    return out as T;
+  }
+  return value;
+}
+
+/**
  * shadcn-nsh caches derived colors per selected theme, so a skin switch goes through
  * `selectTheme`: it hands NSH our skin's tokens and invalidates the library's color cache.
  * The bundled gallery spec supplies structure; the tokens come from the skin.
@@ -137,7 +159,7 @@ const SKIN_APP_THEMES: Partial<Record<Skin, AppTheme>> = {
     id: "creeper-jolicraft",
     label: "Jolicraft",
     theme: JOLICRAFT_THEME as unknown as AppTheme["theme"],
-    spec: nshGallery.spec,
+    spec: lightInBothModes(nshGallery.spec),
   },
 };
 
@@ -171,16 +193,17 @@ function bevel(raised: boolean): BoxShadowLayer[] | undefined {
   const skin = activeSkin();
   if (skin === "classic") return undefined;
   if (skin === "jolicraft") {
+    // A 0-blur offset shadow paints a solid bar on parchment, so the drop is soft and short.
     return raised
       ? [
           { x: 1, y: 1, blur: 0, color: "#fff6ddb3", inset: true },
           { x: -1, y: -1, blur: 0, color: "#3a2a1780", inset: true },
-          { x: 0, y: 2, blur: 0, color: "#00000099" },
+          { x: 0, y: 2, blur: 3, color: "#00000038" },
         ]
       : [
           { x: 1, y: 1, blur: 0, color: "#f8f1dfcc", inset: true },
           { x: -1, y: -1, blur: 0, color: "#b09a76cc", inset: true },
-          { x: 0, y: 3, blur: 0, color: "#00000066" },
+          { x: 0, y: 3, blur: 6, color: "#00000024" },
         ];
   }
   const dark = colorScheme() === "dark";

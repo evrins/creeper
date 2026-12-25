@@ -40,7 +40,7 @@ const PREVIEWS: Record<Skin, Preview> = {
     bevel: [
       { x: 1, y: 1, blur: 0, color: "#f8f1dfcc", inset: true },
       { x: -1, y: -1, blur: 0, color: "#b09a76cc", inset: true },
-      { x: 0, y: 3, blur: 0, color: "#00000066" },
+      { x: 0, y: 2, blur: 3, color: "#0000002e" },
     ],
     accent: "#5d7f35",
     ink: "#2c2114",
