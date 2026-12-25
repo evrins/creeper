@@ -10,7 +10,7 @@ import {
   View,
   type PickedFile,
 } from "nsh";
-import { AlertDialog, Input, type AlertDialogResult } from "nsh/base";
+import { AlertDialog, type AlertDialogResult } from "nsh/base";
 import {
   formatModSize,
   installResourcePacks,
@@ -22,7 +22,7 @@ import {
 } from "../minecraft";
 import { backdropInk, backdropMuted, cardTexture, corner, monoFont, panelShadow } from "../skin";
 import { toastSignal } from "../toast";
-import { ActionButton, Badge, CreeperFace, Dot, EmptyState, formatDay, message } from "../ui";
+import { ActionButton, Badge, Button, CreeperFace, Dot, EmptyState, formatDay, message, SearchField, Spinner } from "../ui";
 
 function ResourcePackRow(props: {
   pack: ResourcePackEntry;
@@ -108,45 +108,24 @@ function ResourcePackRow(props: {
           </Text>
         ) : null}
       </View>
-      <View
+      <Button
         testID={`resourcepack-toggle:${props.pack.name}`}
-        role="button"
+        label={props.pack.enabled ? "禁用" : "启用"}
         accessibilityLabel={`${props.pack.enabled ? "禁用" : "启用"}资源包 ${props.pack.title}`}
-        accessibilityState={{ disabled: props.busy }}
+        variant="outline"
+        size="small"
+        disabled={props.busy}
         onPress={props.onToggle}
-        hoverStyle={props.busy ? undefined : { backgroundColor: token("muted") }}
-        style={{
-          height: 30,
-          paddingHorizontal: 11,
-          borderRadius: corner(8),
-          alignItems: "center",
-          justifyContent: "center",
-          borderWidth: 1,
-          borderColor: token("border"),
-          backgroundColor: token("background"),
-        }}
-      >
-        <Text style={{ fontSize: 11, fontWeight: 600, color: token("foreground") }}>
-          {props.pack.enabled ? "禁用" : "启用"}
-        </Text>
-      </View>
-      <View
+      />
+      <Button
         testID={`resourcepack-remove:${props.pack.name}`}
-        role="button"
+        label="移除"
         accessibilityLabel={`移除资源包 ${props.pack.title}`}
-        accessibilityState={{ disabled: props.busy }}
+        variant="ghost"
+        size="small"
+        disabled={props.busy}
         onPress={props.onRemove}
-        hoverStyle={props.busy ? undefined : { backgroundColor: token("muted") }}
-        style={{
-          height: 30,
-          paddingHorizontal: 9,
-          borderRadius: corner(8),
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Text style={{ fontSize: 11, color: token("destructive") }}>移除</Text>
-      </View>
+      />
     </View>
   );
 }
@@ -295,54 +274,20 @@ export function ResourcePacksPage(props: {
           variant="primary"
           disabled={pending() !== null}
           onPress={() => void add()}
-          style={{ height: 38, paddingHorizontal: 16 }}
-          textStyle={{ fontSize: 12 }}
         />
       </View>
 
       {list().length > 0 ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Input
+        <View style={{ flexDirection: "row" }}>
+          <SearchField
             testID="resourcepacks-search"
-            accessibilityLabel="搜索资源包"
+            label="搜索资源包"
             value={query()}
             placeholder="搜索资源包名称、文件名或描述"
-            autoCapitalize="none"
-            autoCorrect={false}
+            clear="清空搜索"
             onChange={(event) => query.set(event.value)}
-            style={{
-              flex: 1,
-              height: 36,
-              paddingHorizontal: 13,
-              fontSize: 12,
-              borderRadius: corner(10),
-              borderWidth: 1,
-              borderColor: token("input"),
-              backgroundColor: token("background"),
-              color: token("foreground"),
-            }}
+            style={{ flex: 1 }}
           />
-          {query() !== "" ? (
-            <View
-              testID="resourcepacks-search-clear"
-              role="button"
-              accessibilityLabel="清空搜索"
-              onPress={() => query.set("")}
-              hoverStyle={{ backgroundColor: token("muted") }}
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: corner(10),
-                alignItems: "center",
-                justifyContent: "center",
-                borderWidth: 1,
-                borderColor: token("border"),
-                backgroundColor: token("background"),
-              }}
-            >
-              <Text style={{ fontSize: 14, color: token("muted-foreground") }}>×</Text>
-            </View>
-          ) : null}
         </View>
       ) : null}
 
@@ -352,9 +297,10 @@ export function ResourcePacksPage(props: {
 
       <Scroll testID="resourcepacks-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 8 }}>
         {loading() ? (
-          <Text style={{ paddingVertical: 12, fontSize: 12, color: backdropMuted() }}>
-            正在读取资源包…
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 12 }}>
+            <Spinner label="正在读取资源包…" size="small" />
+            <Text style={{ fontSize: 12, color: backdropMuted() }}>正在读取资源包…</Text>
+          </View>
         ) : list().length === 0 ? (
           <EmptyState
             title="此实例还没有资源包"

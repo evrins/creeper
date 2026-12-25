@@ -1,7 +1,7 @@
 import { Image, Text, token, View } from "nsh";
 import { formatModSize, type ModEntry } from "../../minecraft";
 import { backdropInk, backdropMuted, cardTexture, corner, panelShadow } from "../../skin";
-import { Badge, CreeperFace, Dot, formatDay } from "../../ui";
+import { Badge, Button, CreeperFace, Dot, formatDay } from "../../ui";
 
 export function ModRow(props: {
   mod: ModEntry;
@@ -63,48 +63,33 @@ export function ModRow(props: {
         </View>
       </View>
       {props.mod.homepageUrl ? (
-        <View
+        <Button
           testID={`mod-page:${props.mod.name}`}
-          role="link"
+          label="页面"
           accessibilityLabel={`打开模组 ${props.mod.title} 的页面`}
+          variant="link"
+          size="small"
           onPress={props.onOpenPage}
-          hoverStyle={{ backgroundColor: token("muted") }}
-          style={{ height: 30, paddingHorizontal: 9, borderRadius: corner(8), alignItems: "center", justifyContent: "center" }}
-        >
-          <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>页面</Text>
-        </View>
+        />
       ) : null}
-      <View
+      <Button
         testID={`mod-toggle:${props.mod.name}`}
-        role="button"
+        label={props.mod.enabled ? "禁用" : "启用"}
         accessibilityLabel={`${props.mod.enabled ? "禁用" : "启用"}模组 ${props.mod.title}`}
-        accessibilityState={{ disabled: props.busy }}
+        variant="outline"
+        size="small"
+        disabled={props.busy}
         onPress={props.onToggle}
-        hoverStyle={props.busy ? undefined : { backgroundColor: token("muted") }}
-        style={{
-          height: 30,
-          paddingHorizontal: 11,
-          borderRadius: corner(8),
-          alignItems: "center",
-          justifyContent: "center",
-          borderWidth: 1,
-          borderColor: token("border"),
-          backgroundColor: token("background"),
-        }}
-      >
-        <Text style={{ fontSize: 11, fontWeight: 600, color: token("foreground") }}>{props.mod.enabled ? "禁用" : "启用"}</Text>
-      </View>
-      <View
+      />
+      <Button
         testID={`mod-remove:${props.mod.name}`}
-        role="button"
+        label="移除"
         accessibilityLabel={`移除模组 ${props.mod.title}`}
-        accessibilityState={{ disabled: props.busy }}
+        variant="ghost"
+        size="small"
+        disabled={props.busy}
         onPress={props.onRemove}
-        hoverStyle={props.busy ? undefined : { backgroundColor: token("muted") }}
-        style={{ height: 30, paddingHorizontal: 9, borderRadius: corner(8), alignItems: "center", justifyContent: "center" }}
-      >
-        <Text style={{ fontSize: 11, color: token("destructive") }}>移除</Text>
-      </View>
+      />
     </View>
   );
 }
@@ -136,29 +121,15 @@ export function ModGroup(props: {
           {props.hint}
         </Text>
         {props.canUpdate ? (
-          <View
+          <Button
             testID={props.updateTestID}
-            role="button"
+            label={props.busy ? props.busyLabel : props.updateLabel}
             accessibilityLabel={props.updateLabel}
-            accessibilityState={{ disabled: props.busy }}
+            variant="outline"
+            size="small"
+            disabled={props.busy}
             onPress={props.onUpdate}
-            hoverStyle={props.busy ? undefined : { backgroundColor: token("muted") }}
-            style={{
-              height: 30,
-              paddingHorizontal: 12,
-              borderRadius: corner(8),
-              alignItems: "center",
-              justifyContent: "center",
-              borderWidth: 1,
-              borderColor: token("border"),
-              backgroundColor: token("background"),
-              opacity: props.busy ? 0.55 : 1,
-            }}
-          >
-            <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>
-              {props.busy ? props.busyLabel : props.updateLabel}
-            </Text>
-          </View>
+          />
         ) : null}
       </View>
       {props.mods.length === 0 ? (

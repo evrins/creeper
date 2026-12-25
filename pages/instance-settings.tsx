@@ -1,8 +1,7 @@
 import { computed, linkedSignal, Scroll, signal, Text, token, View } from "nsh";
-import { Input } from "nsh/base";
 import type { Instance } from "../minecraft";
-import { backdropAccent, backdropBorder, backdropHover, backdropInk, cardTexture, corner, monoFont } from "../skin";
-import { ActionButton, PageHeader } from "../ui";
+import { backdropAccent, backdropBorder, backdropHover, backdropInk, backdropMuted, monoFont } from "../skin";
+import { Button, Card, PageHeader, TextField } from "../ui";
 import { ModsPage } from "./mods";
 import { ResourcePacksPage } from "./resourcepacks";
 
@@ -93,66 +92,39 @@ export function InstanceSettingsPage(props: {
 
       {tab() === "general" ? (
         <Scroll testID="instance-settings-general-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 14 }}>
-          <View
+          <Card
             testID="instance-rename-card"
-            style={{
-              maxWidth: 620,
-              borderRadius: corner(16),
-              borderWidth: 1,
-              borderColor: token("border"),
-              backgroundColor: token("card"),
-              backgroundImage: cardTexture(),
-              padding: 22,
-              gap: 14,
-            }}
+            title="重命名实例"
+            body="同时修改实例文件夹与启动器记录；游戏运行时无法重命名。"
+            style={{ maxWidth: 620 }}
           >
-            <View style={{ gap: 4 }}>
-              <Text style={{ fontSize: 15, fontWeight: 700, color: token("foreground") }}>重命名实例</Text>
-              <Text style={{ fontSize: 11, color: token("muted-foreground") }}>
-                同时修改实例文件夹与启动器记录；游戏运行时无法重命名。
-              </Text>
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <Input
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10 }}>
+              <TextField
                 testID="rename-input"
-                accessibilityLabel="实例名称"
+                label="实例名称"
                 value={renameDraft()}
-                maxLength={64}
-                autoCapitalize="none"
-                autoCorrect={false}
+                invalid={renameProblem() !== null}
                 onChange={(event) => renameDraft.set(event.value)}
                 onSubmit={() => void saveRename()}
-                style={{
-                  flex: 1,
-                  height: 38,
-                  paddingHorizontal: 12,
-                  fontSize: 12,
-                  borderRadius: corner(9),
-                  borderWidth: 1,
-                  borderColor: token("input"),
-                  backgroundColor: token("background"),
-                  color: token("foreground"),
-                }}
+                style={{ flex: 1 }}
               />
-              <ActionButton
+              <Button
                 testID="rename-save"
                 label={renameSaving() ? "正在重命名…" : "保存"}
                 accessibilityLabel="保存实例名称"
-                variant="primary"
+                variant="default"
                 disabled={renameSaving()}
                 onPress={() => void saveRename()}
-                style={{ height: 38, paddingHorizontal: 16 }}
-                textStyle={{ fontSize: 12 }}
               />
             </View>
             {renameProblem() ? (
-              <Text testID="rename-error" style={{ fontSize: 10, color: token("destructive") }}>
+              <Text testID="rename-error" style={{ fontSize: 11, color: token("destructive") }}>
                 {renameProblem()}
               </Text>
             ) : renaming() ? (
-              <Text style={{ fontSize: 10, color: token("muted-foreground") }}>保存后实例文件夹与启动器记录会一起更新。</Text>
+              <Text style={{ fontSize: 11, color: token("muted-foreground") }}>保存后实例文件夹与启动器记录会一起更新。</Text>
             ) : null}
-          </View>
+          </Card>
         </Scroll>
       ) : tab() === "mods" ? (
         <ModsPage instance={props.instance} onChanged={props.onChanged} />
@@ -160,53 +132,28 @@ export function InstanceSettingsPage(props: {
         <ResourcePacksPage instance={props.instance} onChanged={props.onChanged} />
       ) : (
         <Scroll testID="instance-settings-directory-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 14 }}>
-          <View
+          <Card
             testID="instance-settings-directory"
-            style={{
-              maxWidth: 620,
-              borderRadius: corner(16),
-              borderWidth: 1,
-              borderColor: token("border"),
-              backgroundColor: token("card"),
-              backgroundImage: cardTexture(),
-              padding: 22,
-              gap: 14,
-            }}
+            title={props.instance.name}
+            body="当前实例的游戏目录；世界、模组、资源包与配置都保存在这里。"
+            style={{ maxWidth: 620 }}
           >
-            <View style={{ gap: 4 }}>
-              <Text style={{ fontSize: 15, fontWeight: 700, color: token("foreground") }}>{props.instance.name}</Text>
-              <Text style={{ fontSize: 11, color: token("muted-foreground") }}>
-                当前实例的游戏目录；世界、模组、资源包与配置都保存在这里。
-              </Text>
-            </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Text
                 testID="instance-settings-directory-path"
-                style={{ flex: 1, fontSize: 11, fontFamily: monoFont(), color: token("foreground") }}
+                style={{ flex: 1, fontSize: 12, fontFamily: monoFont(), color: token("foreground") }}
               >
                 {props.instance.path}
               </Text>
-              <View
+              <Button
                 testID="open-instance-dir"
-                role="button"
+                label="打开目录"
                 accessibilityLabel={`打开实例目录 ${props.instance.name}`}
+                variant="outline"
                 onPress={props.onOpenDirectory}
-                hoverStyle={{ backgroundColor: token("muted") }}
-                style={{
-                  height: 34,
-                  paddingHorizontal: 14,
-                  borderRadius: corner(9),
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderWidth: 1,
-                  borderColor: token("input"),
-                  backgroundColor: token("background"),
-                }}
-              >
-                <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>打开目录</Text>
-              </View>
+              />
             </View>
-          </View>
+          </Card>
         </Scroll>
       )}
     </View>

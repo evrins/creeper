@@ -10,7 +10,7 @@ import {
   View,
   type PickedFile,
 } from "nsh";
-import { AlertDialog, Input, type AlertDialogResult } from "nsh/base";
+import { AlertDialog, type AlertDialogResult } from "nsh/base";
 import {
   installMods,
   listMods,
@@ -26,9 +26,9 @@ import {
   type ModrinthVersion,
 } from "../modrinth";
 import { projectVersionsFor, updateModpackFor } from "../sources";
-import { backdropInk, backdropMuted, corner, monoFont } from "../skin";
+import { backdropInk, backdropMuted, monoFont } from "../skin";
 import { toastSignal } from "../toast";
-import { ActionButton, Badge, EmptyState, message } from "../ui";
+import { ActionButton, Badge, EmptyState, message, SearchField, Spinner } from "../ui";
 import { ModGroup } from "./mods/mod-list";
 
 export function ModsPage(props: {
@@ -312,54 +312,20 @@ export function ModsPage(props: {
           variant="primary"
           disabled={pending() !== null}
           onPress={() => void add()}
-          style={{ height: 38, paddingHorizontal: 16 }}
-          textStyle={{ fontSize: 12 }}
         />
       </View>
 
       {list().length > 0 ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Input
+        <View style={{ flexDirection: "row" }}>
+          <SearchField
             testID="mods-search"
-            accessibilityLabel="搜索模组"
+            label="搜索模组"
             value={query()}
             placeholder="搜索模组名称、文件名或版本"
-            autoCapitalize="none"
-            autoCorrect={false}
+            clear="清空搜索"
             onChange={(event) => query.set(event.value)}
-            style={{
-              flex: 1,
-              height: 36,
-              paddingHorizontal: 13,
-              fontSize: 12,
-              borderRadius: corner(10),
-              borderWidth: 1,
-              borderColor: token("input"),
-              backgroundColor: token("background"),
-              color: token("foreground"),
-            }}
+            style={{ flex: 1 }}
           />
-          {query() !== "" ? (
-            <View
-              testID="mods-search-clear"
-              role="button"
-              accessibilityLabel="清空搜索"
-              onPress={() => query.set("")}
-              hoverStyle={{ backgroundColor: token("muted") }}
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: corner(10),
-                alignItems: "center",
-                justifyContent: "center",
-                borderWidth: 1,
-                borderColor: token("border"),
-                backgroundColor: token("background"),
-              }}
-            >
-              <Text style={{ fontSize: 14, color: token("muted-foreground") }}>×</Text>
-            </View>
-          ) : null}
         </View>
       ) : null}
 
@@ -369,7 +335,10 @@ export function ModsPage(props: {
 
       <Scroll testID="mods-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 8 }}>
         {loading() ? (
-          <Text style={{ paddingVertical: 12, fontSize: 12, color: backdropMuted() }}>正在读取模组…</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 12 }}>
+            <Spinner label="正在读取模组…" size="small" />
+            <Text style={{ fontSize: 12, color: backdropMuted() }}>正在读取模组…</Text>
+          </View>
         ) : list().length === 0 ? (
           <EmptyState
             title="此实例还没有模组"

@@ -484,9 +484,9 @@ test("saves the window size and fullscreen", async () => {
   await screen.waitUntil(() => screen.storage()["creeper.windowWidth"] === "2560");
   expect(screen.storage()["creeper.windowHeight"]).toBe("1440");
 
-  await screen.press("id:window-fullscreen");
+  await screen.press("role:switch[全屏启动]");
   await screen.waitUntil(() => screen.storage()["creeper.fullscreen"] === "true");
-  expect(screen.accessibility("id:window-fullscreen")?.checked).toBe("true");
+  expect(screen.accessibility("role:switch[全屏启动]")?.checked).toBe("true");
 
   // A size the game cannot use keeps the saved one.
   await screen.clear("id:window-width");
@@ -1150,15 +1150,15 @@ test("switches between the classic and Minecraft skins", async () => {
   await screen.press("id:settings");
   await screen.waitFor("id:skin:minecraft");
   const classicColor = screen.spanStyle("text:皮肤").color;
+  const classicFont = screen.spanStyle("text:皮肤").fontFamily;
   const classicCard = screen.viewStyle("id:skin-card")?.backgroundColor;
-  expect(screen.spanStyle("text:皮肤").fontFamily ?? null).toBeNull();
 
   await screen.press("id:skin:minecraft");
   await screen.waitUntil(() => screen.storage()["creeper.skin"] === "minecraft");
   await screen.waitUntil(() => screen.spanStyle("text:皮肤").color !== classicColor);
   const minecraft = screen.spanStyle("text:皮肤");
   expect(minecraft.fontFamily).toBeTruthy();
-  expect(minecraft.fontFamily).not.toBe("Menlo");
+  expect(minecraft.fontFamily).not.toBe(classicFont);
   expect(screen.viewStyle("id:skin-card")?.backgroundColor).not.toBe(classicCard);
   expect(screen.accessibility("id:skin:minecraft")?.selected).toBe(true);
   expect(screen.accessibility("id:skin:classic")?.selected).toBe(false);
@@ -1166,7 +1166,7 @@ test("switches between the classic and Minecraft skins", async () => {
   await screen.press("id:skin:classic");
   await screen.waitUntil(() => screen.storage()["creeper.skin"] === "classic");
   await screen.waitUntil(() => screen.spanStyle("text:皮肤").color === classicColor);
-  expect(screen.spanStyle("text:皮肤").fontFamily ?? null).toBeNull();
+  expect(screen.spanStyle("text:皮肤").fontFamily).toBe(classicFont);
   expect(screen.viewStyle("id:skin-card")?.backgroundColor).toBe(classicCard);
 });
 
@@ -1189,6 +1189,7 @@ test("switches to the Jolicraft skin and restores it", async () => {
   const screen = await app();
   await screen.press("id:settings");
   await screen.waitFor("id:skin:jolicraft");
+  const classicFont = screen.spanStyle("text:皮肤").fontFamily;
   const classicCard = screen.viewStyle("id:skin-card")?.backgroundColor;
 
   await screen.press("id:skin:jolicraft");
@@ -1196,7 +1197,7 @@ test("switches to the Jolicraft skin and restores it", async () => {
   await screen.waitUntil(() => screen.viewStyle("id:skin-card")?.backgroundColor !== classicCard);
   expect(screen.accessibility("id:skin:jolicraft")?.selected).toBe(true);
   expect(screen.accessibility("id:skin:classic")?.selected).toBe(false);
-  expect(screen.spanStyle("text:皮肤").fontFamily ?? null).toBeNull();
+  expect(screen.spanStyle("text:皮肤").fontFamily).toBe(classicFont);
   expect(screen.shows("id:jolicraft-background")).toBe(true);
 
   await screen.press("id:skin:classic");
@@ -1628,7 +1629,7 @@ test("shows the latest 10 versions by default and searches older ones", async ()
     expect(screen.shows("role:option[1.21.3]")).toBe(true);
     expect(screen.shows("role:option[1.21.2]")).toBe(false);
     expect(screen.shows("role:option[25w01a]")).toBe(false);
-    await screen.type("id:discover-game-version-search", "1.21.2");
+    await screen.type("label:搜索的 Minecraft 版本", "1.21.2");
     await screen.waitFor("role:option[1.21.2]");
   } finally {
     await removeTree(root);

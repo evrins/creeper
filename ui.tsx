@@ -8,13 +8,37 @@ import {
   Text,
   token,
   View,
+  type AccessibilityState,
   type JSX,
   type ScrollRef,
   type StyleProp,
   type ViewStyle,
 } from "nsh";
 import {
-  backdropDanger,
+  Badge as ShadcnBadge,
+  Button as ShadcnButton,
+  Card as ShadcnCard,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Input,
+  Label as ShadcnLabel,
+  Separator,
+  Slider as ShadcnSlider,
+  Spinner as ShadcnSpinner,
+  Switch as ShadcnSwitch,
+  type BadgeSize,
+  type BadgeVariant,
+} from "shadcn-nsh";
+import { ArrowLeft, Folder } from "nsh-icon-lucide";
+import {
   backdropInk,
   backdropMuted,
   buttonShadow,
@@ -116,38 +140,86 @@ export function CreeperFace(props: { size?: number }) {
   );
 }
 
-export function Badge(props: { children: string }) {
-  return (
-    <View
-      style={{
-        paddingHorizontal: 9,
-        paddingVertical: 4,
-        borderRadius: corner(999),
-        backgroundColor: token("secondary"),
-      }}
-    >
-      <Text style={{ fontSize: 11, fontWeight: 600, color: token("secondary-foreground") }}>{props.children}</Text>
-    </View>
-  );
-}
-
 export function Dot(props: { color: string }) {
   return <View style={{ width: 7, height: 7, borderRadius: corner(4), backgroundColor: props.color }} />;
 }
 
-export function Card(props: { testID?: string; style?: StyleProp<ViewStyle>; children?: JSX.Element }) {
+export function Badge(props: {
+  children: string;
+  variant?: BadgeVariant;
+  tone?: "neutral" | "primary" | "info" | "success" | "warning" | "destructive";
+  size?: BadgeSize;
+}) {
+  return (
+    <ShadcnBadge
+      variant={props.variant ?? "default"}
+      tone={props.tone ?? "neutral"}
+      size={props.size ?? "sm"}
+      class="text-secondary-foreground"
+      style={{
+        backgroundColor: props.variant === "outline" ? token("background") : token("secondary"),
+        borderWidth: 1,
+        borderColor: token("border"),
+      }}
+    >
+      {props.children}
+    </ShadcnBadge>
+  );
+}
+
+/** A skin-aware card built on shadcn-nsh's Card parts: its texture and bevel follow the active skin. */
+export function Card(props: {
+  testID?: string;
+  title: string;
+  body?: string;
+  meta?: string;
+  action?: JSX.Element;
+  style?: StyleProp<ViewStyle>;
+  contentStyle?: StyleProp<ViewStyle>;
+  children?: JSX.Element;
+}) {
+  const texture = cardTexture();
+  const shadow = panelShadow();
+  return (
+    <ShadcnCard
+      testID={props.testID}
+      style={[
+        { backgroundColor: token("card") },
+        texture ? { backgroundImage: texture } : undefined,
+        shadow ? { boxShadow: shadow } : undefined,
+        props.style,
+      ]}
+    >
+      <CardHeader>
+        <CardTitle>{props.title}</CardTitle>
+        {props.body ? <CardDescription>{props.body}</CardDescription> : null}
+        {props.meta ? <CardDescription>{props.meta}</CardDescription> : null}
+        {props.action ? <CardAction>{props.action}</CardAction> : null}
+      </CardHeader>
+      {props.children ? (
+        <CardContent style={[{ flexGrow: 1 }, props.contentStyle]}>{props.children}</CardContent>
+      ) : null}
+    </ShadcnCard>
+  );
+}
+
+/** A title-less surface for a group of controls, following the active skin. */
+export function Panel(props: { style?: StyleProp<ViewStyle>; children?: JSX.Element }) {
+  const texture = cardTexture();
+  const shadow = panelShadow();
   return (
     <View
-      testID={props.testID}
       style={[
         {
           borderRadius: corner(16),
           borderWidth: 1,
           borderColor: token("border"),
           backgroundColor: token("card"),
-          backgroundImage: cardTexture(),
-          boxShadow: panelShadow(),
+          padding: 14,
+          gap: 12,
         },
+        texture ? { backgroundImage: texture } : undefined,
+        shadow ? { boxShadow: shadow } : undefined,
         props.style,
       ]}
     >
@@ -156,83 +228,87 @@ export function Card(props: { testID?: string; style?: StyleProp<ViewStyle>; chi
   );
 }
 
+type ButtonVariant = "default" | "primary" | "secondary" | "outline" | "ghost" | "destructive" | "danger" | "link";
+type ButtonSize = "small" | "default" | "large" | "sm" | "md" | "lg";
+
+/** A skin-aware button with the app's label/variant names over shadcn-nsh's Button. */
+export function Button(props: {
+  testID?: string;
+  label: string;
+  accessibilityLabel?: string;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  disabled?: boolean;
+  onPress: () => void;
+  accessibilityState?: AccessibilityState;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const shadow = buttonShadow();
+  const variant = props.variant ?? "default";
+  const mapped =
+    variant === "primary"
+      ? "default"
+      : variant === "danger"
+        ? "destructive"
+        : variant === "secondary"
+          ? "outline"
+          : variant === "link"
+            ? "ghost"
+            : variant;
+  return (
+    <ShadcnButton
+      testID={props.testID}
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
+      accessibilityState={props.accessibilityState}
+      variant={mapped}
+      size={props.size === "small" || props.size === "sm" ? "sm" : props.size === "large" || props.size === "lg" ? "lg" : "md"}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      style={[shadow ? { boxShadow: shadow } : undefined, props.style]}
+    >
+      {props.label}
+    </ShadcnButton>
+  );
+}
+
+/** A skin-aware press target built on shadcn-nsh's Button. */
 export function ActionButton(props: {
   testID?: string;
   label: string;
   accessibilityLabel?: string;
   variant?: "primary" | "secondary" | "danger";
+  size?: "small" | "default" | "large";
   disabled?: boolean;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
-  textStyle?: { fontSize?: number; fontWeight?: 600 | 700 };
 }) {
-  const variant = computed(() => props.variant ?? "secondary");
-  const disabled = computed(() => props.disabled ?? false);
-  const primary = computed(() => variant() === "primary");
   return (
-    <View
+    <Button
       testID={props.testID}
-      role="button"
-      accessibilityLabel={props.accessibilityLabel ?? props.label}
-      accessibilityState={props.disabled !== undefined ? { disabled: disabled() } : undefined}
-      onPress={() => {
-        if (!disabled()) props.onPress();
-      }}
-      hoverStyle={disabled() ? undefined : { backgroundColor: primary() ? token("ring") : token("muted") }}
-      style={[
-        {
-          height: 34,
-          paddingHorizontal: 14,
-          borderRadius: corner(9),
-          alignItems: "center",
-          justifyContent: "center",
-          borderWidth: primary() ? 0 : 1,
-          borderColor: token("border"),
-          backgroundColor: primary() ? token("primary") : token("background"),
-          boxShadow: primary() ? buttonShadow() : undefined,
-          opacity: disabled() ? 0.45 : 1,
-        },
-        props.style,
-      ]}
-    >
-      <Text
-        style={{
-          fontSize: props.textStyle?.fontSize ?? 11,
-          fontWeight: props.textStyle?.fontWeight ?? (primary() ? 700 : 600),
-          color: primary()
-            ? token("primary-foreground")
-            : variant() === "danger"
-              ? token("destructive")
-              : token("foreground"),
-        }}
-      >
-        {props.label}
-      </Text>
-    </View>
+      label={props.label}
+      accessibilityLabel={props.accessibilityLabel}
+      variant={props.variant ?? "secondary"}
+      size={props.size}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      style={props.style}
+    />
   );
 }
 
-export function BackButton(props: { testID: string; accessibilityLabel?: string; onPress: () => void }) {
+/** A back button with the library's arrow icon. */
+export function BackButton(props: { testID?: string; accessibilityLabel?: string; onPress: () => void }) {
   return (
-    <View
+    <ShadcnButton
       testID={props.testID}
-      role="button"
-      accessibilityLabel={props.accessibilityLabel ?? "返回实例"}
+      accessibilityLabel={props.accessibilityLabel ?? "返回"}
+      variant="outline"
+      size="sm"
+      icon={ArrowLeft}
       onPress={props.onPress}
-      hoverStyle={{ backgroundColor: token("muted") }}
-      style={{
-        width: 38,
-        height: 38,
-        borderRadius: corner(10),
-        alignItems: "center",
-        justifyContent: "center",
-        borderWidth: 1,
-        borderColor: token("border"),
-        backgroundColor: token("background"),
-      }}
     >
-      <Text style={{ fontSize: 16, fontWeight: 600, color: token("foreground") }}>←</Text>
-    </View>
+      返回
+    </ShadcnButton>
   );
 }
 
@@ -243,13 +319,10 @@ export function PageHeader(props: {
   subtitle: string;
   subtitleMono?: boolean;
   badge?: string;
-  icon?: JSX.Element;
-  right?: JSX.Element;
 }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-      <BackButton testID={props.backTestID} onPress={props.onBack} />
-      {props.icon ?? null}
+      <BackButton testID={props.backTestID} accessibilityLabel="返回" onPress={props.onBack} />
       <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <Text style={{ fontSize: 25, fontWeight: 700, color: backdropInk() }}>{props.title}</Text>
@@ -266,25 +339,33 @@ export function PageHeader(props: {
           {props.subtitle}
         </Text>
       </View>
-      {props.right ?? null}
     </View>
   );
 }
 
-export function EmptyState(props: {
-  testID?: string;
-  title: string;
-  description: string;
-  iconSize?: number;
-  action?: JSX.Element;
-}) {
+/** An empty state on a skin-aware surface, with the library's icon, title and description. */
+export function EmptyState(props: { testID?: string; title: string; description: string }) {
   return (
-    <Card testID={props.testID} style={{ alignItems: "center", gap: 8, padding: 36 }}>
-      <CreeperFace size={props.iconSize ?? 34} />
-      <Text style={{ fontSize: 14, fontWeight: 600, color: token("foreground") }}>{props.title}</Text>
-      <Text style={{ fontSize: 11, color: token("muted-foreground") }}>{props.description}</Text>
-      {props.action ?? null}
-    </Card>
+    <View
+      testID={props.testID}
+      style={{
+        borderRadius: corner(16),
+        borderWidth: 1,
+        borderColor: token("border"),
+        backgroundColor: token("card"),
+        backgroundImage: cardTexture(),
+        boxShadow: panelShadow(),
+        overflow: "hidden",
+      }}
+    >
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon" icon={Folder} />
+          <EmptyTitle>{props.title}</EmptyTitle>
+          <EmptyDescription>{props.description}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    </View>
   );
 }
 
@@ -307,25 +388,182 @@ export function FeedbackLine(props: {
 }
 
 export function StatusPill(props: { status: Status }) {
-  const view = computed(() => STATUS[props.status]);
-  const color = computed(() =>
-    view().color === "primary"
-      ? token("primary")
-      : view().color === "danger"
-        ? token("destructive")
-        : token("muted-foreground"),
+  const status = computed(() => STATUS[props.status]);
+  const tone = computed(() =>
+    status().color === "danger" ? "destructive" : status().color === "primary" ? "primary" : "neutral",
   );
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: corner(999), backgroundColor: token("secondary") }}>
-      <Dot color={color()} />
-      <Text style={{ fontSize: 11, fontWeight: 600, color: token("muted-foreground") }}>{view().label}</Text>
+    <ShadcnBadge size="sm" tone={tone()}>
+      {status().label}
+    </ShadcnBadge>
+  );
+}
+
+/** A label + input row, with the test id on the input itself so tests and accessibility target it. */
+export function TextField(props: {
+  testID?: string;
+  label: string;
+  value: string;
+  placeholder?: string;
+  invalid?: boolean;
+  onChange: (event: { value: string }) => void;
+  onSubmit?: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const id = props.testID ? `field-${props.testID}` : undefined;
+  return (
+    <View style={[{ gap: 6, minWidth: 0 }, props.style]}>
+      <ShadcnLabel htmlFor={id}>{props.label}</ShadcnLabel>
+      <Input
+        id={id}
+        testID={props.testID}
+        value={props.value}
+        placeholder={props.placeholder}
+        invalid={props.invalid}
+        accessibilityLabel={props.label}
+        onValueChange={(value) => props.onChange({ value })}
+        onSubmit={() => props.onSubmit?.()}
+        style={{ width: "100%" }}
+      />
     </View>
+  );
+}
+
+/** A search input with a clear action; the test id sits on the input itself. */
+export function SearchField(props: {
+  testID?: string;
+  label: string;
+  value: string;
+  placeholder?: string;
+  clear?: string;
+  onChange: (event: { value: string }) => void;
+  onSubmit?: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const id = props.testID ? `search-${props.testID}` : undefined;
+  return (
+    <View style={[{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }, props.style]}>
+      <Input
+        id={id}
+        testID={props.testID}
+        value={props.value}
+        placeholder={props.placeholder}
+        accessibilityLabel={props.label}
+        onValueChange={(value) => props.onChange({ value })}
+        onSubmit={() => props.onSubmit?.()}
+        style={{ flex: 1 }}
+      />
+      {props.clear && props.value !== "" ? (
+        <ShadcnButton
+          variant="ghost"
+          size="sm"
+          accessibilityLabel={props.clear}
+          onPress={() => props.onChange({ value: "" })}
+        >
+          清空
+        </ShadcnButton>
+      ) : null}
+    </View>
+  );
+}
+
+/** A slider with a visible label and the library's accessible track. */
+export function Slider(props: {
+  testID?: string;
+  label: string;
+  value: number[];
+  range: { min: number; max: number; step: number };
+  onChange: (event: { value: number[] }) => void;
+  onCommit?: (event: { value: number[] }) => void;
+}) {
+  const current = computed(() => props.value[0] ?? props.range.min);
+  return (
+    <View testID={props.testID} style={{ gap: 8 }}>
+      <ShadcnLabel>{props.label}</ShadcnLabel>
+      <ShadcnSlider
+        min={props.range.min}
+        max={props.range.max}
+        step={props.range.step}
+        value={current()}
+        accessibilityLabel={props.label}
+        onValueChange={(value) => props.onChange({ value: [value] })}
+        onValueCommit={(value) => props.onCommit?.({ value: [value] })}
+      />
+    </View>
+  );
+}
+
+/** A switch row. */
+export function Switch(props: {
+  testID?: string;
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  size?: "small" | "default" | "large";
+  onChange: (event: { value: boolean }) => void;
+}) {
+  return (
+    <ShadcnSwitch
+      id={props.testID}
+      testID={props.testID}
+      checked={props.checked}
+      disabled={props.disabled}
+      size={props.size === "small" ? "sm" : props.size === "large" ? "lg" : "md"}
+      onCheckedChange={(checked) => props.onChange({ value: checked })}
+    >
+      {props.label}
+    </ShadcnSwitch>
+  );
+}
+
+/** A compact key/value list on the theme's surface colors. */
+export function DescriptionList(props: { terms: string[]; details: string[] }) {
+  return (
+    <View style={{ gap: 0 }}>
+      {props.terms.map((term, index) => (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            paddingVertical: 8,
+            borderBottomWidth: index === props.terms.length - 1 ? 0 : 1,
+            borderColor: token("border"),
+          }}
+        >
+          <Text style={{ fontSize: 12, color: token("muted-foreground") }}>{term}</Text>
+          <Text style={{ fontSize: 12, fontWeight: 600, color: token("foreground") }}>{props.details[index] ?? ""}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function Divider() {
+  return <Separator />;
+}
+
+export function Spinner(props: {
+  label?: string;
+  size?: "small" | "default" | "large";
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <ShadcnSpinner
+      testID={props.testID}
+      size={props.size === "small" ? "sm" : props.size === "large" ? "lg" : "md"}
+      tint={token("primary")}
+      accessibilityLabel={props.label}
+      style={props.style}
+    />
   );
 }
 
 export function LogConsole(props: { lines: string[]; onClear: () => void; ref: (node: ScrollRef | undefined) => void }) {
   const copied = signal(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: number | undefined;
   cleanup(() => clearTimeout(timer));
   const copy = () => {
     if (props.lines.length === 0) return;
@@ -335,20 +573,36 @@ export function LogConsole(props: { lines: string[]; onClear: () => void; ref: (
     timer = setTimeout(() => copied.set(false), 1500);
   };
   return (
-    <Card style={{ flex: 1, minHeight: 140, overflow: "hidden" }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 11, borderBottomWidth: 1, borderColor: token("border") }}>
-        <Dot color={token("primary")} />
-        <Text style={{ fontSize: 12, fontWeight: 600, color: token("foreground") }}>启动日志</Text>
-        <View style={{ flex: 1 }} />
-        <View onPress={copy} role="button" accessibilityLabel="复制日志" style={{ paddingHorizontal: 6, paddingVertical: 2 }}>
-          <Text style={{ fontSize: 11, color: token("muted-foreground") }}>{copied() ? "已复制" : "复制"}</Text>
+    <Card
+      title="启动日志"
+      style={{ flex: 1, minHeight: 140 }}
+      contentStyle={{ flex: 1, gap: 0, minHeight: 0 }}
+      action={
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <ShadcnButton
+            accessibilityLabel="复制日志"
+            variant="ghost"
+            size="sm"
+            onPress={copy}
+          >
+            {copied() ? "已复制" : "复制"}
+          </ShadcnButton>
+          <ShadcnButton accessibilityLabel="清空日志" variant="ghost" size="sm" onPress={props.onClear}>
+            清空
+          </ShadcnButton>
         </View>
-        <View onPress={props.onClear} role="button" accessibilityLabel="清空日志" style={{ paddingHorizontal: 6, paddingVertical: 2 }}>
-          <Text style={{ fontSize: 11, color: token("muted-foreground") }}>清空</Text>
-        </View>
-      </View>
-      <Scroll ref={(node) => props.ref(node)} style={{ flex: 1 }} contentStyle={{ padding: 14, gap: 3 }}>
-        <Text style={{ fontSize: 11, lineHeight: 17, fontFamily: monoFont(), color: props.lines.length === 0 ? token("muted-foreground") : token("foreground"), userSelect: "text" }}>
+      }
+    >
+      <Scroll ref={(node) => props.ref(node)} style={{ flex: 1 }} contentStyle={{ padding: 8, gap: 3 }}>
+        <Text
+          style={{
+            fontSize: 11,
+            lineHeight: 17,
+            fontFamily: monoFont(),
+            color: props.lines.length === 0 ? token("muted-foreground") : token("foreground"),
+            userSelect: "text",
+          }}
+        >
           {props.lines.length === 0 ? "游戏的 stdout 和 stderr 会显示在这里。" : props.lines.join("\n")}
         </Text>
       </Scroll>
@@ -356,19 +610,10 @@ export function LogConsole(props: { lines: string[]; onClear: () => void; ref: (
   );
 }
 
-export function InfoRow(props: { label: string; value: string }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-      <Text style={{ fontSize: 11, color: token("muted-foreground") }}>{props.label}</Text>
-      <Text style={{ fontSize: 11, fontWeight: 600, color: token("foreground") }}>{props.value}</Text>
-    </View>
-  );
-}
-
 export function message(problem: unknown): string {
   if (problem instanceof Error) return problem.message;
   if (typeof problem === "object" && problem !== null && "message" in problem) {
-    return String((problem as { message: unknown }).message);
+    return String(problem.message);
   }
   return String(problem);
 }

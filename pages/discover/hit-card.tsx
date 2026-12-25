@@ -2,8 +2,8 @@ import { Image, Text, token, View } from "nsh";
 import type { Instance } from "../../minecraft";
 import type { ModpackRecord } from "../../modpack-record";
 import { formatDownloads, type ContentKind, type ModrinthHit } from "../../modrinth";
-import { buttonShadow, cardTexture, corner, panelShadow } from "../../skin";
-import { CreeperFace, formatDay } from "../../ui";
+import { cardTexture, corner, panelShadow } from "../../skin";
+import { Badge, Button, CreeperFace, formatDay } from "../../ui";
 
 export function DiscoverHitCard(props: {
   hit: ModrinthHit;
@@ -90,77 +90,43 @@ export function DiscoverHitCard(props: {
             style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}
           >
             {props.hit.categories.map((tag) => (
-              <View
-                style={{
-                  paddingHorizontal: 7,
-                  paddingVertical: 1,
-                  borderRadius: corner(999),
-                  backgroundColor: token("secondary"),
-                }}
-              >
-                <Text style={{ fontSize: 9, fontWeight: 600, color: token("secondary-foreground") }}>{tag}</Text>
-              </View>
+              <Badge>{tag}</Badge>
             ))}
           </View>
         ) : null}
         <Text style={{ fontSize: 11, lineHeight: 15, color: token("foreground"), numberOfLines: 2 }}>{props.hit.description}</Text>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <View
+        <Button
           testID={`discover-page:${props.hit.slug}`}
-          role="link"
+          label="页面"
           accessibilityLabel={`打开 ${props.hit.title} 的页面`}
+          variant="link"
+          size="small"
           onPress={props.onOpenPage}
-          hoverStyle={{ backgroundColor: token("muted") }}
-          style={{ height: 34, paddingHorizontal: 10, borderRadius: corner(9), alignItems: "center", justifyContent: "center" }}
-        >
-          <Text style={{ fontSize: 11, fontWeight: 600, color: token("primary") }}>页面</Text>
-        </View>
+        />
         {canUpdate() ? (
-          <View
+          <Button
             testID={`discover-update:${props.hit.slug}`}
-            role="button"
+            label={props.busy ? "更新中…" : "更新"}
             accessibilityLabel={`更新 ${props.hit.title}`}
             accessibilityState={{ disabled: props.anyPending }}
+            variant="outline"
+            size="small"
+            disabled={props.anyPending}
             onPress={props.onUpdate}
-            hoverStyle={!props.anyPending ? { backgroundColor: token("muted") } : undefined}
-            style={{
-              height: 34,
-              paddingHorizontal: 12,
-              borderRadius: corner(9),
-              alignItems: "center",
-              justifyContent: "center",
-              borderWidth: 1,
-              borderColor: token("primary"),
-              backgroundColor: token("background"),
-            }}
-          >
-            <Text style={{ fontSize: 11, fontWeight: 700, color: token("primary") }}>
-              {props.busy ? "更新中…" : "更新"}
-            </Text>
-          </View>
+          />
         ) : null}
-        <View
+        <Button
           testID={`discover-install:${props.hit.slug}`}
-          role="button"
+          label={props.busy ? "下载中…" : props.newModpack ? "新建" : "安装"}
           accessibilityLabel={props.newModpack ? `新建实例 ${props.hit.title}` : `安装 ${props.hit.title}`}
           accessibilityState={{ disabled: props.anyPending }}
+          variant="default"
+          size="small"
+          disabled={props.anyPending}
           onPress={props.onInstall}
-          hoverStyle={!props.anyPending ? { backgroundColor: token("ring") } : undefined}
-          style={{
-            height: 34,
-            paddingHorizontal: 14,
-            borderRadius: corner(9),
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: token("primary"),
-            boxShadow: buttonShadow(),
-          }}
-        >
-          <Text style={{ fontSize: 11, fontWeight: 700, color: token("primary-foreground") }}>
-            {props.busy ? "下载中…" : props.newModpack ? "新建" : "安装"}
-          </Text>
-        </View>
+        />
       </View>
     </View>
   );

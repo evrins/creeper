@@ -1,6 +1,6 @@
 # Creeper
 
-一个用 [nsh](https://github.com/longbridge/nsh) 编写的 Minecraft Java 版启动器，界面基于 TSX，运行于系统原生宿主。
+一个用 [nsh](https://github.com/longbridge/nsh) 编写的 Minecraft Java 版启动器，界面基于 TSX，运行于系统原生宿主；界面组件采用 [shadcn-nsh](https://github.com/aningdev/shadcn-nsh)，并随皮肤切换字体与配色。
 
 ## 功能
 

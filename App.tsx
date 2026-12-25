@@ -550,14 +550,12 @@ function App() {
               label="安装游戏实例"
               variant="primary"
               onPress={() => showPage("install")}
-              style={{ height: 38, paddingHorizontal: 18 }}
-              textStyle={{ fontSize: 12 }}
             />
           </View>
         )}
       </View>
       </View>
-      <ToastHost store={toasts} />
+      <ToastHost />
       </ToastContext.Provider>
     </Window>
   );

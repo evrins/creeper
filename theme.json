@@ -2,7 +2,12 @@
   "name": "Creeper",
   "cssVars": {
     "theme": {
-      "radius": "12px"
+      "radius": "12px",
+      "radius-md": "8px",
+      "radius-lg": "12px",
+      "radius-xl": "14px",
+      "font-sans": "system-ui",
+      "font-mono": "monospace"
     },
     "light": {
       "background": "#f6f7f2",
@@ -13,6 +18,7 @@
       "popover-foreground": "#182016",
       "primary": "#2f7d3a",
       "primary-foreground": "#ffffff",
+      "primary-ink": "#ffffff",
       "secondary": "#e9eee1",
       "secondary-foreground": "#233020",
       "muted": "#edf0e6",
@@ -21,6 +27,8 @@
       "accent-foreground": "#1e2b1c",
       "destructive": "#c2413b",
       "border": "#dde2d6",
+      "line": "#dde2d6",
+      "scrim": "#00000080",
       "input": "#dde2d6",
       "ring": "#4caf59",
       "sidebar": "#f0f2e9",
@@ -38,6 +46,7 @@
       "popover-foreground": "#e8ede2",
       "primary": "#79d87f",
       "primary-foreground": "#0c190c",
+      "primary-ink": "#0c190c",
       "secondary": "#1e271c",
       "secondary-foreground": "#e8ede2",
       "muted": "#1c2419",
@@ -46,6 +55,8 @@
       "accent-foreground": "#d7f0d0",
       "destructive": "#e5675f",
       "border": "#2a3527",
+      "line": "#2a3527",
+      "scrim": "#00000080",
       "input": "#2b3727",
       "ring": "#79d87f",
       "sidebar": "#121810",

@@ -1,4 +1,6 @@
-import { colorScheme, setTheme, signal, token, type BoxShadowLayer, type Theme } from "nsh";
+import { colorScheme, signal, token, type BoxShadowLayer, type Theme } from "nsh";
+import { selectTheme, type AppTheme } from "shadcn-nsh/theme";
+import { nshGallery } from "shadcn-nsh/themes";
 import pixelFont from "./fonts/fusion-pixel-12px-zh_hans.woff2";
 
 export type Skin = "classic" | "minecraft" | "jolicraft";
@@ -18,6 +20,9 @@ const MINECRAFT_THEME: Theme = {
   cssVars: {
     theme: {
       radius: "0px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "radius-xl": "0px",
       "font-sans": pixelFont,
       "font-mono": pixelFont,
     },
@@ -105,15 +110,35 @@ const JOLICRAFT_THEME: Theme = {
   cssVars: {
     theme: {
       radius: "2px",
+      "radius-md": "2px",
+      "radius-lg": "2px",
+      "radius-xl": "2px",
+      "font-sans": "system-ui",
+      "font-mono": "monospace",
     },
     light: JOLICRAFT_PALETTE,
     dark: JOLICRAFT_PALETTE,
   },
 };
 
-const SKIN_THEMES: Partial<Record<Skin, Theme>> = {
-  minecraft: MINECRAFT_THEME,
-  jolicraft: JOLICRAFT_THEME,
+/**
+ * shadcn-nsh caches derived colors per selected theme, so a skin switch goes through
+ * `selectTheme`: it hands NSH our skin's tokens and invalidates the library's color cache.
+ * The bundled gallery spec supplies structure; the tokens come from the skin.
+ */
+const SKIN_APP_THEMES: Partial<Record<Skin, AppTheme>> = {
+  minecraft: {
+    id: "creeper-minecraft",
+    label: "Minecraft",
+    theme: MINECRAFT_THEME as unknown as AppTheme["theme"],
+    spec: nshGallery.spec,
+  },
+  jolicraft: {
+    id: "creeper-jolicraft",
+    label: "Jolicraft",
+    theme: JOLICRAFT_THEME as unknown as AppTheme["theme"],
+    spec: nshGallery.spec,
+  },
 };
 
 /** The skin in use, read by style helpers so they follow a change. */
@@ -127,13 +152,14 @@ export function parseSkin(value: string | null): Skin {
 /** Applies `skin` and makes its theme the app's current one. */
 export function applySkin(skin: Skin): void {
   activeSkin.set(skin);
-  setTheme(SKIN_THEMES[skin] ?? null);
+  selectTheme(SKIN_APP_THEMES[skin] ?? null);
 }
 
 /** Scales a corner radius with the theme's `radius`, so a zero-radius skin squares everything. */
 export function corner(points: number): number {
   if (activeSkin() === "jolicraft") return Math.min(points, 2);
-  return (token("radius") / CLASSIC_RADIUS) * points;
+  const radius = parseFloat(String(token("radius")));
+  return ((Number.isFinite(radius) ? radius : CLASSIC_RADIUS) / CLASSIC_RADIUS) * points;
 }
 
 /** The family for paths, logs and codes: Menlo by default, the pixel face in Minecraft. */

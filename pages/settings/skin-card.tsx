@@ -1,5 +1,6 @@
 import { Text, token, View, type BoxShadowLayer } from "nsh";
-import { cardTexture, corner, panelShadow, selectedFill, SKINS, type Skin } from "../../skin";
+import { corner, selectedFill, SKINS, type Skin } from "../../skin";
+import { Card } from "../../ui";
 
 type Preview = {
   radius: (points: number) => number;
@@ -109,26 +110,12 @@ function SkinPreview(props: { skin: Skin }) {
 
 export function SkinCard(props: { skin: Skin; onSkin: (skin: Skin) => void }) {
   return (
-    <View
+    <Card
       testID="skin-card"
-      style={{
-        maxWidth: 620,
-        borderRadius: corner(16),
-        borderWidth: 1,
-        borderColor: token("border"),
-        backgroundColor: token("card"),
-        backgroundImage: cardTexture(),
-        boxShadow: panelShadow(),
-        padding: 22,
-        gap: 14,
-      }}
+      title="皮肤"
+      body="切换界面的外观，立即生效并自动保存。"
+      style={{ maxWidth: 620 }}
     >
-      <View style={{ gap: 4 }}>
-        <Text style={{ fontSize: 15, fontWeight: 700, color: token("foreground") }}>皮肤</Text>
-        <Text style={{ fontSize: 11, color: token("muted-foreground") }}>
-          切换界面的外观，立即生效并自动保存。
-        </Text>
-      </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         {SKINS.map((entry) => {
           const current = entry.id === props.skin;
@@ -160,6 +147,6 @@ export function SkinCard(props: { skin: Skin; onSkin: (skin: Skin) => void }) {
           );
         })}
       </View>
-    </View>
+    </Card>
   );
 }

@@ -1,4 +1,4 @@
-import { computed, linkedSignal, openUrl, resource, Scroll, signal, Text, token, View } from "nsh";
+import { computed, linkedSignal, openUrl, resource, Scroll, signal, Text, View } from "nsh";
 import type { Instance } from "../minecraft";
 import {
   CONTENT_KINDS,
@@ -19,9 +19,9 @@ import {
   sourceName,
   sourceOf,
 } from "../sources";
-import { backdropDanger, backdropHover, backdropMuted, corner } from "../skin";
+import { backdropDanger, backdropMuted } from "../skin";
 import { toastSignal } from "../toast";
-import { EmptyState, FeedbackLine, message, PageHeader } from "../ui";
+import { Button, EmptyState, FeedbackLine, message, PageHeader } from "../ui";
 import { fetchInstallChoice, installChosenVersion, updateInstalledModpack } from "./discover/actions";
 import { DiscoverHitCard } from "./discover/hit-card";
 import { DiscoverHitSkeletonList, LoadingLabel } from "./discover/loading";
@@ -84,9 +84,8 @@ export function DiscoverPage(props: {
   const searchLoader = computed(() => (kind() === "mod" ? loaderOf(target()?.loader ?? "") : null));
   const contentSource = computed(() => request().source);
   const searchGameVersion = signal<string | null>(null);
-  const versionsOpen = signal(false);
   const versions = resource(
-    () => (versionsOpen() ? contentSource() : null),
+    () => contentSource(),
     async (source, info) => gameVersionsFor(source, info.signal),
   );
   const versionsLoading = computed(() => versions.state() === "pending" || versions.state() === "refreshing");
@@ -197,7 +196,6 @@ export function DiscoverPage(props: {
   }
 
   function openVersions() {
-    versionsOpen.set(true);
     if (versions.state() === "errored") versions.refetch();
   }
 
@@ -425,16 +423,14 @@ export function DiscoverPage(props: {
             正在加载更多…
           </LoadingLabel>
         ) : moreError() ? (
-          <View
+          <Button
             testID="discover-retry"
-            role="button"
+            label={`加载更多失败：${moreError()} · 点击重试`}
             accessibilityLabel="重试加载更多"
+            variant="ghost"
+            size="small"
             onPress={() => void loadMore()}
-            hoverStyle={{ backgroundColor: backdropHover() }}
-            style={{ paddingVertical: 10, alignItems: "center", borderRadius: corner(10) }}
-          >
-            <Text style={{ fontSize: 11, color: backdropDanger() }}>{`加载更多失败：${moreError()} · 点击重试`}</Text>
-          </View>
+          />
         ) : allLoaded() && results().length > 0 ? (
           <Text style={{ paddingVertical: 12, textAlign: "center", fontSize: 11, color: backdropMuted() }}>
             没有更多内容了

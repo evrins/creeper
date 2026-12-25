@@ -17,7 +17,7 @@ function InstanceRow(props: {
       accessibilityLabel={`实例 ${props.instance.name}`}
       accessibilityState={{ selected: props.active }}
       onPress={props.onPress}
-      hoverStyle={{ backgroundColor: props.active ? token("sidebar-accent") : "#f4ecd114" }}
+      hoverStyle={{ backgroundColor: token("sidebar-accent") }}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -40,7 +40,7 @@ function InstanceRow(props: {
         >
           {props.instance.name}
         </Text>
-        <Text style={{ fontSize: 11, color: props.active ? "#e6e0c4" : sidebarMuted() }}>
+        <Text style={{ fontSize: 11, color: props.active ? token("sidebar-accent-foreground") : sidebarMuted() }}>
           {`${props.instance.gameVersion} · ${props.instance.mods} 个模组`}
         </Text>
       </View>
@@ -97,7 +97,7 @@ export function Sidebar(props: {
             accessibilityLabel="安装游戏实例"
             accessibilityState={{ selected: installOpen() }}
             onPress={props.onInstall}
-            hoverStyle={{ backgroundColor: "#f4ecd114" }}
+            hoverStyle={{ backgroundColor: token("sidebar-accent") }}
             style={{
               width: 20,
               height: 20,
@@ -155,7 +155,7 @@ export function Sidebar(props: {
           accessibilityLabel="发现"
           accessibilityState={{ selected: discoverOpen() }}
           onPress={props.onDiscover}
-          hoverStyle={{ backgroundColor: discoverOpen() ? token("sidebar-accent") : "#f4ecd114" }}
+          hoverStyle={{ backgroundColor: token("sidebar-accent") }}
           style={{
             flexDirection: "row",
             alignItems: "center",
@@ -187,7 +187,7 @@ export function Sidebar(props: {
           accessibilityLabel="设置"
           accessibilityState={{ selected: settingsOpen() }}
           onPress={props.onSettings}
-          hoverStyle={{ backgroundColor: settingsOpen() ? token("sidebar-accent") : "#f4ecd114" }}
+          hoverStyle={{ backgroundColor: token("sidebar-accent") }}
           style={{
             flexDirection: "row",
             alignItems: "center",
