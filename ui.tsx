@@ -43,7 +43,6 @@ import {
   backdropInk,
   backdropMuted,
   buttonShadow,
-  cardTexture,
   corner,
   monoFont,
   panelShadow,
@@ -168,7 +167,7 @@ export function Badge(props: {
   );
 }
 
-/** A skin-aware card built on shadcn-nsh's Card parts: its texture and bevel follow the active skin. */
+/** A skin-aware card built on shadcn-nsh's Card parts: its bevel follows the active skin. */
 export function Card(props: {
   testID?: string;
   title: string;
@@ -179,14 +178,12 @@ export function Card(props: {
   contentStyle?: StyleProp<ViewStyle>;
   children?: JSX.Element;
 }) {
-  const texture = cardTexture();
   const shadow = panelShadow();
   return (
     <ShadcnCard
       testID={props.testID}
       style={[
         { backgroundColor: token("card") },
-        texture ? { backgroundImage: texture } : undefined,
         shadow ? { boxShadow: shadow } : undefined,
         props.style,
       ]}
@@ -206,7 +203,6 @@ export function Card(props: {
 
 /** A title-less surface for a group of controls, following the active skin. */
 export function Panel(props: { style?: StyleProp<ViewStyle>; children?: JSX.Element }) {
-  const texture = cardTexture();
   const shadow = panelShadow();
   return (
     <View
@@ -219,7 +215,6 @@ export function Panel(props: { style?: StyleProp<ViewStyle>; children?: JSX.Elem
           padding: 14,
           gap: 12,
         },
-        texture ? { backgroundImage: texture } : undefined,
         shadow ? { boxShadow: shadow } : undefined,
         props.style,
       ]}
@@ -356,7 +351,6 @@ export function EmptyState(props: { testID?: string; title: string; description:
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
-        backgroundImage: cardTexture(),
         boxShadow: panelShadow(),
         overflow: "hidden",
       }}

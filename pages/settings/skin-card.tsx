@@ -6,7 +6,6 @@ type Preview = {
   radius: (points: number) => number;
   border: string;
   canvas: string;
-  texture?: string;
   bevel?: BoxShadowLayer[];
   accent: string;
   ink: string;
@@ -38,8 +37,6 @@ const PREVIEWS: Record<Skin, Preview> = {
     radius: (points) => Math.min(points, 2),
     border: "#302111",
     canvas: "#ece5d2",
-    texture:
-      "repeating-linear-gradient(0deg, rgba(96, 74, 40, 0.1) 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, rgba(48, 33, 17, 0.05) 0 2px, transparent 2px 48px)",
     bevel: [
       { x: 1, y: 1, blur: 0, color: "#f8f1dfcc", inset: true },
       { x: -1, y: -1, blur: 0, color: "#b09a76cc", inset: true },
@@ -66,7 +63,6 @@ function SkinPreview(props: { skin: Skin }) {
         borderWidth: 1,
         borderColor: preview.border,
         backgroundColor: preview.canvas,
-        backgroundImage: preview.texture,
         boxShadow: preview.bevel,
       }}
     >

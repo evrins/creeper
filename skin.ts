@@ -228,12 +228,6 @@ export function screenBackground(): string {
   return activeSkin() === "jolicraft" ? "#332517" : token("background");
 }
 
-/** Ruled-paper lines for parchment cards in Jolicraft; none in classic and Minecraft. */
-export function cardTexture(): string | undefined {
-  if (activeSkin() !== "jolicraft") return undefined;
-  return "repeating-linear-gradient(0deg, rgba(96, 74, 40, 0.1) 0 1px, transparent 1px 4px)";
-}
-
 /** Text placed directly on the page backdrop, which Jolicraft makes dark wood. */
 export function backdropInk(): string {
   return activeSkin() === "jolicraft" ? "#f4ecd1" : token("foreground");

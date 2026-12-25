@@ -1,6 +1,6 @@
 import { Image, Text, token, View } from "nsh";
 import { formatModSize, type ModEntry } from "../../minecraft";
-import { backdropInk, backdropMuted, cardTexture, corner, panelShadow } from "../../skin";
+import { backdropInk, backdropMuted, corner, panelShadow } from "../../skin";
 import { Badge, Button, CreeperFace, Dot, formatDay } from "../../ui";
 
 export function ModRow(props: {
@@ -23,7 +23,6 @@ export function ModRow(props: {
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
-        backgroundImage: cardTexture(),
         boxShadow: panelShadow(),
         opacity: props.busy ? 0.5 : 1,
       }}

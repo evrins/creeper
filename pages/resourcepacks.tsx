@@ -20,7 +20,7 @@ import {
   type ResourcePackEntry,
 } from "../minecraft";
 import { confirm } from "../confirm";
-import { backdropInk, backdropMuted, cardTexture, corner, monoFont, panelShadow } from "../skin";
+import { backdropInk, backdropMuted, corner, monoFont, panelShadow } from "../skin";
 import { toastSignal } from "../toast";
 import { ActionButton, Badge, Button, CreeperFace, Dot, EmptyState, formatDay, message, SearchField, Spinner } from "../ui";
 
@@ -43,7 +43,6 @@ function ResourcePackRow(props: {
         borderWidth: 1,
         borderColor: token("border"),
         backgroundColor: token("card"),
-        backgroundImage: cardTexture(),
         boxShadow: panelShadow(),
         opacity: props.busy ? 0.5 : 1,
       }}
