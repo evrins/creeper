@@ -298,8 +298,8 @@ export async function renameInstance(instance: Instance, name: string): Promise<
 }
 
 /**
- * Instances from every game root's `versions/`, most played first. A root
- * without a readable `versions/` contributes nothing instead of failing.
+ * Instances from every game root's `versions/`, by name. A root without a
+ * readable `versions/` contributes nothing instead of failing.
  */
 export async function discoverInstances(roots: string[] = [DEFAULT_GAME_ROOT]): Promise<Instance[]> {
   const unique = [...new Set(roots.map(normalizeGameDir).filter((root) => root !== ""))];
@@ -321,9 +321,9 @@ export async function discoverInstances(roots: string[] = [DEFAULT_GAME_ROOT]): 
   return perRoot.flat().sort(compareInstances);
 }
 
-/** Instances as the sidebar lists them: most played first, then by name. */
+/** Instances as the sidebar lists them: by name. */
 export function compareInstances(a: Instance, b: Instance): number {
-  return b.playTimeMs - a.playTimeMs || a.name.localeCompare(b.name);
+  return a.name.localeCompare(b.name);
 }
 
 /** Removes a directory and everything below it; a missing path is already gone. */

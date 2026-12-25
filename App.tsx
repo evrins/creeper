@@ -399,7 +399,7 @@ function App() {
                 .map((entry) => (entry.path === game.path ? { ...entry, playTimeMs } : entry))
                 .sort(compareInstances);
               boot.mutate({ ...data, instances: sorted });
-              // The list reorders by play time; keep the instance the user sees.
+              // The list sorts by name; keep the instance the user sees.
               if (shown !== undefined) selectedFolder.set(shown);
             } catch (problem) {
               push(path, `保存游玩时长失败：${message(problem)}`);
