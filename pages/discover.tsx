@@ -20,6 +20,7 @@ import {
   sourceOf,
 } from "../sources";
 import { backdropDanger, backdropHover, backdropMuted, corner } from "../skin";
+import { toastSignal } from "../toast";
 import { EmptyState, FeedbackLine, message, PageHeader } from "../ui";
 import { fetchInstallChoice, installChosenVersion, updateInstalledModpack } from "./discover/actions";
 import { DiscoverHitCard } from "./discover/hit-card";
@@ -115,8 +116,8 @@ export function DiscoverPage(props: {
   const chosenWorld = signal<string | null>(null);
   const pending = signal<string | null>(null);
   const phase = signal<string | null>(null);
-  const notice = signal<string | null>(null);
-  const problem = signal<string | null>(null);
+  const notice = toastSignal("discover-notice", "success", "discover-notice");
+  const problem = toastSignal("discover-error", "error", "discover-error");
   const chooser = signal<VersionChoice | null>(null);
   const hits = computed(() => search()?.hits ?? []);
   const loading = computed(() => search.state() === "unresolved" || search.state() === "pending");
@@ -365,13 +366,8 @@ export function DiscoverPage(props: {
       />
 
       <FeedbackLine
-        problem={problem()}
-        notice={notice()}
         phase={phase()}
-        errorTestID="discover-error"
-        noticeTestID="discover-notice"
         progressTestID="discover-progress"
-        noticeLines={2}
         hint={
           newModpack()
             ? "整合包会成为新的游戏实例：Minecraft 版本和加载器取自整合包，客户端、库和资源与已有实例共享。"

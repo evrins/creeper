@@ -46,6 +46,7 @@ import { MainContent } from "./pages/launch";
 import { SettingsPage, type MicrosoftLogin } from "./pages/settings";
 import { Sidebar, type Page } from "./sidebar";
 import { activeSkin, applySkin, backdropInk, backdropMuted, screenBackground, screenTexture, type Skin } from "./skin";
+import { createToastStore, ToastContext, ToastHost } from "./toast";
 import { ActionButton, CreeperFace, message, WoodTileBackground, type Status } from "./ui";
 
 interface InstanceRun {
@@ -56,6 +57,7 @@ interface InstanceRun {
 const IDLE_RUN: InstanceRun = { status: "idle", logs: [] };
 
 function App() {
+  const toasts = createToastStore();
   const selectedFolder = signal<string | null>(null);
   const microsoftLogin = signal<MicrosoftLogin | null>(null);
   const runs = signal<Record<string, InstanceRun>>({});
@@ -355,11 +357,7 @@ function App() {
       });
       boot.refetch();
     } catch (problem) {
-      await AlertDialog.show({
-        title: "删除失败",
-        description: message(problem),
-        actions: [{ id: "ok", label: "好", role: "cancel" }],
-      }).catch(() => undefined);
+      toasts.show("app-error", `删除失败：${message(problem)}`, { tone: "error" });
     } finally {
       deleting.set(null);
     }
@@ -369,11 +367,7 @@ function App() {
     try {
       await openFolder(game.path);
     } catch (problem) {
-      await AlertDialog.show({
-        title: "无法打开目录",
-        description: message(problem),
-        actions: [{ id: "ok", label: "好", role: "cancel" }],
-      }).catch(() => undefined);
+      toasts.show("app-error", `无法打开目录：${message(problem)}`, { tone: "error" });
     }
   }
 
@@ -422,6 +416,7 @@ function App() {
     } catch (problem) {
       setStatus(path, "failed");
       push(path, `启动失败：${message(problem)}`);
+      toasts.show("app-error", `启动失败：${message(problem)}`, { tone: "error" });
     }
   }
 
@@ -437,6 +432,7 @@ function App() {
       defaultPosition="center"
       titleBar={{ style: "default" }}
     >
+      <ToastContext.Provider value={toasts}>
       <View
         style={{
           flex: 1,
@@ -560,7 +556,9 @@ function App() {
           </View>
         )}
       </View>
-    </View>
+      </View>
+      <ToastHost store={toasts} />
+      </ToastContext.Provider>
     </Window>
   );
 }

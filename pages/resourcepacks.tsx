@@ -20,7 +20,8 @@ import {
   type Instance,
   type ResourcePackEntry,
 } from "../minecraft";
-import { backdropAccent, backdropDanger, backdropInk, backdropMuted, cardTexture, corner, monoFont, panelShadow } from "../skin";
+import { backdropInk, backdropMuted, cardTexture, corner, monoFont, panelShadow } from "../skin";
+import { toastSignal } from "../toast";
 import { ActionButton, Badge, CreeperFace, Dot, EmptyState, formatDay, message } from "../ui";
 
 function ResourcePackRow(props: {
@@ -159,8 +160,8 @@ export function ResourcePacksPage(props: {
     (path) => listResourcePacks(path),
   );
   const pending = signal<string | null>(null);
-  const problem = signal<string | null>(null);
-  const notice = signal<string | null>(null);
+  const problem = toastSignal("resourcepacks-error", "error", "resourcepacks-error");
+  const notice = toastSignal("resourcepacks-notice", "success", "resourcepacks-notice");
   const list = computed(() => packs() ?? []);
   const enabledCount = computed(() => list().filter((entry) => entry.enabled).length);
   const loading = computed(() => packs.state() === "unresolved" || packs.state() === "pending");
@@ -345,21 +346,9 @@ export function ResourcePacksPage(props: {
         </View>
       ) : null}
 
-      {problem() ? (
-        <Text testID="resourcepacks-error" style={{ fontSize: 11, color: backdropDanger() }}>
-          {problem()}
-        </Text>
-      ) : null}
-      {notice() ? (
-        <Text testID="resourcepacks-notice" style={{ fontSize: 11, color: backdropAccent() }}>
-          {notice()}
-        </Text>
-      ) : null}
-      {!problem() && !notice() ? (
-        <Text style={{ fontSize: 10, color: backdropMuted() }}>
-          名称、描述与图标读取自资源包自身的 pack.mcmeta 和 pack.png；启用状态在下次启动游戏时生效。
-        </Text>
-      ) : null}
+      <Text style={{ fontSize: 10, color: backdropMuted() }}>
+        名称、描述与图标读取自资源包自身的 pack.mcmeta 和 pack.png；启用状态在下次启动游戏时生效。
+      </Text>
 
       <Scroll testID="resourcepacks-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 8 }}>
         {loading() ? (

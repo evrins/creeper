@@ -3,6 +3,7 @@ import { Input } from "nsh/base";
 import { fetchVersionManifest, installGame, type MinecraftVersion } from "../install";
 import { instanceNameProblem } from "../minecraft";
 import { backdropDanger, backdropMuted, corner, monoFont } from "../skin";
+import { toastSignal } from "../toast";
 import { ActionButton, FeedbackLine, message, PageHeader } from "../ui";
 
 const VERSION_TYPE_LABEL: Record<string, string> = {
@@ -29,8 +30,8 @@ export function InstallPage(props: {
   const draftOverride = signal<string | null>(null);
   const phase = signal<string | null>(null);
   const pending = signal(false);
-  const problem = signal<string | null>(null);
-  const notice = signal<string | null>(null);
+  const problem = toastSignal("install-error", "error", "install-error");
+  const notice = toastSignal("install-notice", "success", "install-notice");
 
   const versions = computed(() => {
     const list = manifest()?.versions ?? [];
@@ -173,11 +174,7 @@ export function InstallPage(props: {
       </View>
 
       <FeedbackLine
-        problem={problem()}
-        notice={notice()}
         phase={phase()}
-        errorTestID="install-error"
-        noticeTestID="install-notice"
         progressTestID="install-progress"
         hint="版本和客户端来自 Mojang；实例创建在所选目录的 versions/ 下。"
       />

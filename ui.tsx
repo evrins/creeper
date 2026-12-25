@@ -289,29 +289,13 @@ export function EmptyState(props: {
 }
 
 export function FeedbackLine(props: {
-  problem: string | null;
-  notice: string | null;
   phase?: string | null;
   hint: string;
-  errorTestID?: string;
-  noticeTestID?: string;
   progressTestID?: string;
-  noticeLines?: number;
 }) {
   return (
     <>
-      {props.problem ? (
-        <Text testID={props.errorTestID} style={{ fontSize: 11, color: backdropDanger() }}>
-          {props.problem}
-        </Text>
-      ) : props.notice ? (
-        <Text
-          testID={props.noticeTestID}
-          style={{ fontSize: 11, color: backdropMuted(), numberOfLines: props.noticeLines }}
-        >
-          {props.notice}
-        </Text>
-      ) : props.phase ? (
+      {props.phase ? (
         <Text testID={props.progressTestID} style={{ fontSize: 10, color: backdropMuted() }}>
           {props.phase}
         </Text>

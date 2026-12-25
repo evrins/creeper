@@ -26,7 +26,8 @@ import {
   type ModrinthVersion,
 } from "../modrinth";
 import { projectVersionsFor, updateModpackFor } from "../sources";
-import { backdropAccent, backdropDanger, backdropInk, backdropMuted, corner, monoFont } from "../skin";
+import { backdropInk, backdropMuted, corner, monoFont } from "../skin";
+import { toastSignal } from "../toast";
 import { ActionButton, Badge, EmptyState, message } from "../ui";
 import { ModGroup } from "./mods/mod-list";
 
@@ -39,8 +40,8 @@ export function ModsPage(props: {
     (path) => listMods(path),
   );
   const pending = signal<string | null>(null);
-  const problem = signal<string | null>(null);
-  const notice = signal<string | null>(null);
+  const problem = toastSignal("mods-error", "error", "mods-error");
+  const notice = toastSignal("mods-notice", "success", "mods-notice");
   const list = computed(() => mods() ?? []);
   const enabledCount = computed(() => list().filter((entry) => entry.enabled).length);
   const loading = computed(() => mods.state() === "unresolved" || mods.state() === "pending");
@@ -362,17 +363,9 @@ export function ModsPage(props: {
         </View>
       ) : null}
 
-      {problem() ? (
-        <Text testID="mods-error" style={{ fontSize: 11, color: backdropDanger() }}>{problem()}</Text>
-      ) : null}
-      {notice() ? (
-        <Text testID="mods-notice" style={{ fontSize: 11, color: backdropAccent() }}>{notice()}</Text>
-      ) : null}
-      {!problem() && !notice() ? (
-        <Text style={{ fontSize: 10, color: backdropMuted() }}>
-          名称、版本与图标读取自各模组 jar 自带的描述；启用状态在下次启动游戏时生效。
-        </Text>
-      ) : null}
+      <Text style={{ fontSize: 10, color: backdropMuted() }}>
+        名称、版本与图标读取自各模组 jar 自带的描述；启用状态在下次启动游戏时生效。
+      </Text>
 
       <Scroll testID="mods-scroll" style={{ flex: 1 }} contentStyle={{ paddingBottom: 20, gap: 8 }}>
         {loading() ? (
