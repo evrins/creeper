@@ -36,6 +36,7 @@ import {
   Switch as ShadcnSwitch,
   type BadgeSize,
   type BadgeVariant,
+  type IconSource,
 } from "shadcn-nsh";
 import { ArrowLeft, Folder } from "nsh-icon-lucide";
 import {
@@ -236,6 +237,7 @@ export function Button(props: {
   testID?: string;
   label: string;
   accessibilityLabel?: string;
+  icon?: IconSource;
   variant?: ButtonVariant;
   size?: ButtonSize;
   disabled?: boolean;
@@ -243,7 +245,6 @@ export function Button(props: {
   accessibilityState?: AccessibilityState;
   style?: StyleProp<ViewStyle>;
 }) {
-  const shadow = buttonShadow();
   const variant = props.variant ?? "default";
   const mapped =
     variant === "primary"
@@ -255,11 +256,14 @@ export function Button(props: {
           : variant === "link"
             ? "ghost"
             : variant;
+  // A ghost or link button has no face, so it takes no bevel: the shadow would outline nothing.
+  const shadow = mapped === "ghost" ? undefined : buttonShadow();
   return (
     <ShadcnButton
       testID={props.testID}
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       accessibilityState={props.accessibilityState}
+      icon={props.icon}
       variant={mapped}
       size={props.size === "small" || props.size === "sm" ? "sm" : props.size === "large" || props.size === "lg" ? "lg" : "md"}
       disabled={props.disabled}
@@ -296,19 +300,18 @@ export function ActionButton(props: {
   );
 }
 
-/** A back button with the library's arrow icon. */
+/** A back button with the library's arrow icon; it goes through `Button`, so it takes the skin's face and bevel. */
 export function BackButton(props: { testID?: string; accessibilityLabel?: string; onPress: () => void }) {
   return (
-    <ShadcnButton
+    <Button
       testID={props.testID}
+      label="返回"
       accessibilityLabel={props.accessibilityLabel ?? "返回"}
-      variant="outline"
-      size="sm"
       icon={ArrowLeft}
+      variant="outline"
+      size="small"
       onPress={props.onPress}
-    >
-      返回
-    </ShadcnButton>
+    />
   );
 }
 
