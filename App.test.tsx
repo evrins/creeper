@@ -545,8 +545,10 @@ test("manages an instance's mods", async () => {
     expect(await fs.exists(`${instance}/mods/alpha.jar`)).toBe(false);
     await screen.waitFor("text:Mods Test · 1 个模组");
 
-    screen.onDialog(() => "移除");
     await screen.press("id:mod-remove:beta.jar");
+    await screen.waitFor("id:confirm-dialog");
+    expect(screen.texts()).toContain("移除模组");
+    await screen.press("id:confirm:remove");
     await screen.waitUntil(() => !screen.shows("id:mod:beta.jar"));
     expect(await fs.exists(`${instance}/mods/beta.jar`)).toBe(false);
 
@@ -652,8 +654,10 @@ test("manages an instance's resource packs", async () => {
     await screen.waitFor("text:2 / 3 已启用");
     expect(await fs.exists(`${instance}/resourcepacks/Folder Pack/pack.mcmeta`)).toBe(true);
 
-    screen.onDialog(() => "移除");
     await screen.press("id:resourcepack-remove:Beta Pack.zip");
+    await screen.waitFor("id:confirm-dialog");
+    expect(screen.texts()).toContain("移除资源包");
+    await screen.press("id:confirm:remove");
     await screen.waitUntil(() => !screen.shows("id:resourcepack:Beta Pack.zip"));
     expect(await fs.exists(`${instance}/resourcepacks/Beta Pack.zip`)).toBe(false);
 
@@ -808,13 +812,18 @@ test("updates a modpack's mods and the user's own mods separately", async () => 
     expect(screen.shows("id:mods-group-user >> id:mod:beta.jar.disabled")).toBe(true);
     expect(screen.shows("id:mods-group-user >> id:mod:alpha.jar")).toBe(false);
 
-    screen.onDialog(() => "更新");
     await screen.press("id:mods-update-pack");
+    await screen.waitFor("id:confirm-dialog");
+    expect(screen.texts()).toContain("更新整合包");
+    await screen.press("id:confirm:update");
     await screen.waitFor("id:mods-notice");
     expect(await fs.readFile(`${instance}/mods/alpha.jar`)).toEqual(updatedPackMod);
     expect(JSON.parse(await fs.readFile(`${instance}/creeper-modpack.json`, "utf8")).versionId).toBe("v2");
 
     await screen.press("id:mods-update-user");
+    await screen.waitFor("id:confirm-dialog");
+    expect(screen.texts()).toContain("更新自己安装的模组");
+    await screen.press("id:confirm:update");
     await screen.waitUntil(() => screen.texts().some((text) => text.includes("已更新 1 个模组")));
     expect(await fs.exists(`${instance}/mods/beta.jar.disabled`)).toBe(false);
     expect(await fs.readFile(`${instance}/mods/beta-new.jar.disabled`)).toEqual(updatedUserMod);
@@ -883,8 +892,9 @@ test("updating mods removes duplicate copies of the same mod", async () => {
     await screen.press("id:instance-settings");
     await screen.press("id:instance-settings-tab:mods");
     await screen.waitFor("id:mods-group-user");
-    screen.onDialog(() => "更新");
     await screen.press("id:mods-update-user");
+    await screen.waitFor("id:confirm-dialog");
+    await screen.press("id:confirm:update");
     await screen.waitUntil(() => screen.texts().some((text) => text.includes("已更新 1 个模组")));
     expect(await fs.exists(`${instance}/mods/alpha-new.jar`)).toBe(true);
     expect(await fs.exists(`${instance}/mods/alpha.jar`)).toBe(false);
@@ -1126,15 +1136,19 @@ test("deletes an instance and its game directory", async () => {
     await screen.press("id:instance:Delete Me");
     await screen.waitFor("id:delete-instance");
 
-    screen.onDialog(() => "取消");
     await screen.press("id:delete-instance");
-    await screen.waitUntil(() => screen.dialogs().length === 1);
-    expect(screen.dialogs()[0]).toMatchObject({ title: "删除游戏实例", buttons: ["取消", "删除"] });
-    expect(screen.dialogs()[0].message).toContain(deleted);
+    await screen.waitFor("id:confirm-dialog");
+    expect(screen.texts()).toContain("删除游戏实例");
+    expect(screen.texts().join("\n")).toContain(deleted);
+    expect(screen.accessibility("id:confirm:cancel")?.label).toBe("取消");
+    expect(screen.accessibility("id:confirm:delete")?.label).toBe("删除");
+    await screen.press("id:confirm:cancel");
+    await screen.waitUntil(() => !screen.shows("id:confirm-dialog"));
     expect(await fs.exists(deleted)).toBe(true);
 
-    screen.onDialog(() => "删除");
     await screen.press("id:delete-instance");
+    await screen.waitFor("id:confirm-dialog");
+    await screen.press("id:confirm:delete");
     await screen.waitUntil(() => !screen.shows("id:instance:Delete Me"));
     expect(await fs.exists(deleted)).toBe(false);
     expect(await fs.exists(`${kept}/Keep Me.json`)).toBe(true);
@@ -1676,18 +1690,13 @@ test("installs required dependencies and offers optional ones", async () => {
     await screen.press("id:discover");
     await screen.press("id:discover-kind:mod");
     await screen.waitFor("text:JEI");
-    const prompts: string[] = [];
-    screen.onDialog((dialog) => {
-      prompts.push(dialog.title ?? "");
-      return "一并安装";
-    });
-
     await screen.press("id:discover-install:jei");
     await chooseVersion(screen, "version-jei.jar");
+    await screen.waitFor("id:confirm-dialog");
+    expect(screen.texts()).toContain("可选依赖");
+    expect(screen.texts().join("\n")).toContain("Extras 1.0.0");
+    await screen.press("id:confirm:with-optional");
     await screen.waitFor("id:discover-notice");
-    expect(prompts).toEqual(["可选依赖"]);
-    const optional = screen.dialogs().find((dialog) => dialog.title === "可选依赖");
-    expect(optional?.message).toContain("Extras 1.0.0");
     expect(await fs.readFile(`${instance}/mods/fabric-api.jar`)).toEqual(api);
     expect(await fs.readFile(`${instance}/mods/extras.jar`)).toEqual(extra);
     expect(await fs.readFile(`${instance}/mods/jei.jar`)).toEqual(mod);
@@ -1733,13 +1742,13 @@ test("warns about a conflicting dependency and installs anyway when told to", as
     await screen.press("id:discover");
     await screen.press("id:discover-kind:mod");
     await screen.waitFor("text:JEI");
-    screen.onDialog((dialog) => (dialog.title === "依赖冲突" ? "仍然安装" : "取消"));
-
     await screen.press("id:discover-install:jei");
     await chooseVersion(screen, "version-jei.jar");
+    await screen.waitFor("id:confirm-dialog");
+    expect(screen.texts()).toContain("依赖冲突");
+    expect(screen.texts().join("\n")).toContain("Old API 没有兼容 Minecraft 1.21.4 · fabric 的版本");
+    await screen.press("id:confirm:install");
     await screen.waitFor("id:discover-notice");
-    const conflict = screen.dialogs().find((dialog) => dialog.title === "依赖冲突");
-    expect(conflict?.message).toContain("Old API 没有兼容 Minecraft 1.21.4 · fabric 的版本");
     expect(await fs.exists(`${instance}/mods/old-api.jar`)).toBe(false);
     expect(await fs.readFile(`${instance}/mods/jei.jar`)).toEqual(mod);
   } finally {
@@ -1992,9 +2001,11 @@ test("creates a game instance from a modpack", async () => {
     await screen.waitUntil(() => screen.accessibility("id:discover-new-instance")?.selected === true);
     await screen.type("id:discover-instance-name", "My Adventure");
     await screen.waitFor("text:Adventure");
-    screen.onDialog(() => "安装");
     await screen.press("id:discover-install:adventure");
     await chooseVersion(screen, "version-Adventure.mrpack");
+    await screen.waitFor("id:confirm-dialog");
+    expect(screen.texts()).toContain("新建游戏实例");
+    await screen.press("id:confirm:install");
     await screen.waitFor("id:discover-notice", { timeout: 10_000 });
 
     const instance = `${root}/versions/My Adventure`;
@@ -2139,9 +2150,11 @@ test("installs a world archive and a modpack's files and overrides", async () =>
     await screen.press("id:discover");
     await screen.press("id:discover-kind:modpack");
     await screen.waitFor("text:Adventure");
-    screen.onDialog(() => "安装");
     await screen.press("id:discover-install:adventure");
     await chooseVersion(screen, "version-Adventure.mrpack");
+    await screen.waitFor("id:confirm-dialog");
+    expect(screen.texts()).toContain("安装整合包");
+    await screen.press("id:confirm:install");
     await screen.waitFor("id:discover-notice");
     expect(await fs.readFile(`${instance}/mods/adventure.jar`)).toEqual(mod);
     expect(await fs.readFile(`${instance}/config/adventure.toml`)).toEqual(
@@ -2246,16 +2259,20 @@ test("updates an installed modpack and removes the files it no longer carries", 
     await screen.press("id:discover");
     await screen.press("id:discover-kind:modpack");
     await screen.waitFor("text:Adventure");
-    screen.onDialog(() => "安装");
     await screen.press("id:discover-install:adventure");
     await chooseVersion(screen, "v1");
+    await screen.waitFor("id:confirm-dialog");
+    expect(screen.texts()).toContain("安装整合包");
+    await screen.press("id:confirm:install");
     await screen.waitFor("id:discover-notice");
     expect(await fs.readFile(`${instance}/mods/old.jar`)).toEqual(oldMod);
     expect(JSON.parse(await fs.readFile(`${instance}/creeper-modpack.json`, "utf8")).versionId).toBe("v1");
 
     await screen.waitFor("id:discover-update:adventure");
-    screen.onDialog((dialog) => (dialog.title === "更新整合包" ? "更新" : "取消"));
     await screen.press("id:discover-update:adventure");
+    await screen.waitFor("id:confirm-dialog");
+    expect(screen.texts()).toContain("更新整合包");
+    await screen.press("id:confirm:install");
     await screen.waitUntil(() => screen.texts().some((text) => text.includes("更新到 2.0")));
     expect(await fs.exists(`${instance}/mods/old.jar`)).toBe(false);
     expect(await fs.exists(`${instance}/config/old.toml`)).toBe(false);
@@ -2334,13 +2351,15 @@ test("refuses to update a modpack to another Minecraft version", async () => {
     await screen.press("id:discover");
     await screen.press("id:discover-kind:modpack");
     await screen.waitFor("text:Adventure");
-    screen.onDialog(() => "安装");
     await screen.press("id:discover-install:adventure");
     await chooseVersion(screen, "v1");
+    await screen.waitFor("id:confirm-dialog");
+    await screen.press("id:confirm:install");
     await screen.waitFor("id:discover-notice");
     await screen.waitFor("id:discover-update:adventure");
-    screen.onDialog(() => "更新");
     await screen.press("id:discover-update:adventure");
+    await screen.waitFor("id:confirm-dialog");
+    await screen.press("id:confirm:install");
     await screen.waitFor("id:discover-error");
     expect(screen.texts()).toContain(
       "新版本需要 Minecraft 1.20.1，与当前实例的 1.21.4 不同，请新建实例",

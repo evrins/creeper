@@ -1,5 +1,4 @@
 import { computed, effect, linkedSignal, mount, resource, signal, Text, token, View, type ScrollRef } from "nsh";
-import { AlertDialog, type AlertDialogResult } from "nsh/base";
 import { Application, Window } from "nsh/desktop";
 import type { ChildProcess } from "process";
 import {
@@ -23,6 +22,7 @@ import {
   type BootData,
 } from "./app/storage";
 import { completeDeviceCode, startDeviceCode, type MicrosoftSession } from "./auth";
+import { confirm, ConfirmHost } from "./confirm";
 import {
   addPlayTime,
   clampHeapMb,
@@ -331,21 +331,15 @@ function App() {
 
   async function deleteGame(game: Instance) {
     if (busyOf(game) || deleting() !== null) return;
-    let answer: AlertDialogResult;
-    try {
-      answer = await AlertDialog.show({
-        title: "删除游戏实例",
-        description: `将永久删除实例 ${game.name} 的整个游戏目录，包括其中的世界、模组和设置。\n${game.path}`,
-        actions: [
-          { id: "cancel", label: "取消", role: "cancel" },
-          { id: "delete", label: "删除", role: "destructive" },
-        ],
-      });
-    } catch (problem) {
-      push(game.path, `删除失败：${message(problem)}`);
-      return;
-    }
-    if (answer.action !== "delete") return;
+    const action = await confirm({
+      title: "删除游戏实例",
+      description: `将永久删除实例 ${game.name} 的整个游戏目录，包括其中的世界、模组和设置。\n${game.path}`,
+      actions: [
+        { id: "cancel", label: "取消", role: "cancel" },
+        { id: "delete", label: "删除", role: "destructive" },
+      ],
+    });
+    if (action !== "delete") return;
     deleting.set(game.path);
     try {
       await removeInstance(game);
@@ -556,6 +550,7 @@ function App() {
       </View>
       </View>
       <ToastHost />
+      <ConfirmHost />
       </ToastContext.Provider>
     </Window>
   );

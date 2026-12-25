@@ -10,7 +10,6 @@ import {
   View,
   type PickedFile,
 } from "nsh";
-import { AlertDialog, type AlertDialogResult } from "nsh/base";
 import {
   formatModSize,
   installResourcePacks,
@@ -20,6 +19,7 @@ import {
   type Instance,
   type ResourcePackEntry,
 } from "../minecraft";
+import { confirm } from "../confirm";
 import { backdropInk, backdropMuted, cardTexture, corner, monoFont, panelShadow } from "../skin";
 import { toastSignal } from "../toast";
 import { ActionButton, Badge, Button, CreeperFace, Dot, EmptyState, formatDay, message, SearchField, Spinner } from "../ui";
@@ -181,21 +181,15 @@ export function ResourcePacksPage(props: {
 
   async function remove(entry: ResourcePackEntry) {
     if (pending() !== null) return;
-    let answer: AlertDialogResult;
-    try {
-      answer = await AlertDialog.show({
-        title: "移除资源包",
-        description: `将从实例 ${props.instance.name} 中删除 ${entry.title}${entry.directory ? " 文件夹" : ""}。`,
-        actions: [
-          { id: "cancel", label: "取消", role: "cancel" },
-          { id: "remove", label: "移除", role: "destructive" },
-        ],
-      });
-    } catch (failure) {
-      problem.set(message(failure));
-      return;
-    }
-    if (answer.action !== "remove") return;
+    const action = await confirm({
+      title: "移除资源包",
+      description: `将从实例 ${props.instance.name} 中删除 ${entry.title}${entry.directory ? " 文件夹" : ""}。`,
+      actions: [
+        { id: "cancel", label: "取消", role: "cancel" },
+        { id: "remove", label: "移除", role: "destructive" },
+      ],
+    });
+    if (action !== "remove") return;
     pending.set(entry.name);
     problem.set(null);
     notice.set(null);

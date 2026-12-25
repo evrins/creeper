@@ -10,7 +10,6 @@ import {
   View,
   type PickedFile,
 } from "nsh";
-import { AlertDialog, type AlertDialogResult } from "nsh/base";
 import {
   installMods,
   listMods,
@@ -25,6 +24,7 @@ import {
   updateUserMods,
   type ModrinthVersion,
 } from "../modrinth";
+import { confirm } from "../confirm";
 import { projectVersionsFor, updateModpackFor } from "../sources";
 import { backdropInk, backdropMuted, monoFont } from "../skin";
 import { toastSignal } from "../toast";
@@ -109,21 +109,15 @@ export function ModsPage(props: {
 
   async function remove(entry: ModEntry) {
     if (pending() !== null) return;
-    let answer: AlertDialogResult;
-    try {
-      answer = await AlertDialog.show({
-        title: "移除模组",
-        description: `将从实例 ${props.instance.name} 中删除 ${entry.title}。`,
-        actions: [
-          { id: "cancel", label: "取消", role: "cancel" },
-          { id: "remove", label: "移除", role: "destructive" },
-        ],
-      });
-    } catch (failure) {
-      problem.set(message(failure));
-      return;
-    }
-    if (answer.action !== "remove") return;
+    const action = await confirm({
+      title: "移除模组",
+      description: `将从实例 ${props.instance.name} 中删除 ${entry.title}。`,
+      actions: [
+        { id: "cancel", label: "取消", role: "cancel" },
+        { id: "remove", label: "移除", role: "destructive" },
+      ],
+    });
+    if (action !== "remove") return;
     pending.set(entry.name);
     problem.set(null);
     notice.set(null);
@@ -168,21 +162,15 @@ export function ModsPage(props: {
       pending.set(null);
     }
     if (version === null) return;
-    let answer: AlertDialogResult;
-    try {
-      answer = await AlertDialog.show({
-        title: "更新整合包",
-        description: `将把 ${title} 从 ${record.versionNumber || record.versionId} 更新到 ${version.versionNumber || version.name}，替换整合包管理的文件；世界、设置和自己安装的模组保留。`,
-        actions: [
-          { id: "cancel", label: "取消", role: "cancel" },
-          { id: "update", label: "更新" },
-        ],
-      });
-    } catch (failure) {
-      problem.set(message(failure));
-      return;
-    }
-    if (answer.action !== "update") return;
+    const action = await confirm({
+      title: "更新整合包",
+      description: `将把 ${title} 从 ${record.versionNumber || record.versionId} 更新到 ${version.versionNumber || version.name}，替换整合包管理的文件；世界、设置和自己安装的模组保留。`,
+      actions: [
+        { id: "cancel", label: "取消", role: "cancel" },
+        { id: "update", label: "更新" },
+      ],
+    });
+    if (action !== "update") return;
     pending.set("update-pack");
     try {
       const result = await updateModpackFor(source, {
@@ -207,21 +195,15 @@ export function ModsPage(props: {
     if (pending() !== null) return;
     const entries = allUserMods();
     if (entries.length === 0) return;
-    let answer: AlertDialogResult;
-    try {
-      answer = await AlertDialog.show({
-        title: "更新自己安装的模组",
-        description: `将从 Modrinth 检查 ${entries.length} 个自己安装的模组，Modrinth 未收录的改从 CurseForge 查找，用兼容 Minecraft ${props.instance.gameVersion} 的最新版本替换；启用状态保留。`,
-        actions: [
-          { id: "cancel", label: "取消", role: "cancel" },
-          { id: "update", label: "更新" },
-        ],
-      });
-    } catch (failure) {
-      problem.set(message(failure));
-      return;
-    }
-    if (answer.action !== "update") return;
+    const action = await confirm({
+      title: "更新自己安装的模组",
+      description: `将从 Modrinth 检查 ${entries.length} 个自己安装的模组，Modrinth 未收录的改从 CurseForge 查找，用兼容 Minecraft ${props.instance.gameVersion} 的最新版本替换；启用状态保留。`,
+      actions: [
+        { id: "cancel", label: "取消", role: "cancel" },
+        { id: "update", label: "更新" },
+      ],
+    });
+    if (action !== "update") return;
     pending.set("update-user");
     problem.set(null);
     notice.set(null);

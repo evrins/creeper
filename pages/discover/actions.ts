@@ -1,4 +1,4 @@
-import { AlertDialog, type AlertDialogResult } from "nsh/base";
+import { confirm } from "../../confirm";
 import { recordInstalledContent } from "../../installed-content";
 import { instanceNameProblem, type Instance } from "../../minecraft";
 import {
@@ -126,21 +126,15 @@ export async function installAsNewInstance(
     setProblem(invalid);
     return;
   }
-  let answer: AlertDialogResult;
-  try {
-    answer = await AlertDialog.show({
-      title: "新建游戏实例",
-      description: `将在 ${root} 下新建实例 ${name}，使用 ${hit.title} ${version.versionNumber || version.name}，Minecraft 版本和加载器由该整合包决定。`,
-      actions: [
-        { id: "cancel", label: "取消", role: "cancel" },
-        { id: "install", label: "安装" },
-      ],
-    });
-  } catch (failure) {
-    setProblem(message(failure));
-    return;
-  }
-  if (answer.action !== "install") return;
+  const action = await confirm({
+    title: "新建游戏实例",
+    description: `将在 ${root} 下新建实例 ${name}，使用 ${hit.title} ${version.versionNumber || version.name}，Minecraft 版本和加载器由该整合包决定。`,
+    actions: [
+      { id: "cancel", label: "取消", role: "cancel" },
+      { id: "install", label: "安装" },
+    ],
+  });
+  if (action !== "install") return;
   setPending(hit.id);
   setNotice(null);
   setProblem(null);
@@ -197,21 +191,15 @@ export async function installChosenVersion(
   }
   const loader = loaderOf(instance.loader);
   if (selected === "modpack") {
-    let answer: AlertDialogResult;
-    try {
-      answer = await AlertDialog.show({
-        title: "安装整合包",
-        description: `将把 ${hit.title} ${version.versionNumber || version.name} 的文件写入实例 ${instance.name}，同名的模组和配置会被覆盖。`,
-        actions: [
-          { id: "cancel", label: "取消", role: "cancel" },
-          { id: "install", label: "安装", role: "destructive" },
-        ],
-      });
-    } catch (failure) {
-      setProblem(message(failure));
-      return;
-    }
-    if (answer.action !== "install") return;
+    const action = await confirm({
+      title: "安装整合包",
+      description: `将把 ${hit.title} ${version.versionNumber || version.name} 的文件写入实例 ${instance.name}，同名的模组和配置会被覆盖。`,
+      actions: [
+        { id: "cancel", label: "取消", role: "cancel" },
+        { id: "install", label: "安装", role: "destructive" },
+      ],
+    });
+    if (action !== "install") return;
   }
   setPending(hit.id);
   setNotice(null);
@@ -222,7 +210,7 @@ export async function installChosenVersion(
     if (selected === "mod") {
       plan = await planDependencies(version, instance.gameVersion, loader);
       if (plan.optional.length > 0) {
-        const answer = await AlertDialog.show({
+        const action = await confirm({
           title: "可选依赖",
           description: `以下可选依赖可以一并安装：\n${plan.optional
             .map((entry) => `· ${entry.title}${entry.version.versionNumber ? ` ${entry.version.versionNumber}` : ""}`)
@@ -232,11 +220,11 @@ export async function installChosenVersion(
             { id: "with-optional", label: "一并安装" },
           ],
         });
-        if (answer.action === "with-optional") chosen = plan.optional;
+        if (action === "with-optional") chosen = plan.optional;
       }
       const conflicts = [...plan.conflicts, ...chosen.flatMap((entry) => entry.conflicts)];
       if (conflicts.length > 0) {
-        const answer = await AlertDialog.show({
+        const action = await confirm({
           title: "依赖冲突",
           description: `${conflicts.join("\n")}\n\n继续安装可能无法启动游戏。`,
           actions: [
@@ -244,7 +232,7 @@ export async function installChosenVersion(
             { id: "install", label: "仍然安装", role: "destructive" },
           ],
         });
-        if (answer.action !== "install") return;
+        if (action !== "install") return;
       }
     }
     const dependencies = new Map<string, { title: string; version: ModrinthVersion }>();
@@ -344,21 +332,15 @@ export async function updateInstalledModpack(
     }
     setPhase(null);
     setPending(null);
-    let answer: AlertDialogResult;
-    try {
-      answer = await AlertDialog.show({
-        title: "更新整合包",
-        description: `将把 ${hit.title} 从 ${record.versionNumber || record.versionId} 更新到 ${version.versionNumber || version.name}，替换整合包管理的文件；世界、设置和用户文件保留。`,
-        actions: [
-          { id: "cancel", label: "取消", role: "cancel" },
-          { id: "install", label: "更新" },
-        ],
-      });
-    } catch (failure) {
-      setProblem(message(failure));
-      return;
-    }
-    if (answer.action !== "install") return;
+    const action = await confirm({
+      title: "更新整合包",
+      description: `将把 ${hit.title} 从 ${record.versionNumber || record.versionId} 更新到 ${version.versionNumber || version.name}，替换整合包管理的文件；世界、设置和用户文件保留。`,
+      actions: [
+        { id: "cancel", label: "取消", role: "cancel" },
+        { id: "install", label: "更新" },
+      ],
+    });
+    if (action !== "install") return;
     setPending(hit.id);
     setPhase("正在下载整合包…");
     const result = await updateModpackFor(source, {
