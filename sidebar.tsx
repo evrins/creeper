@@ -99,15 +99,15 @@ export function Sidebar(props: {
             onPress={props.onInstall}
             hoverStyle={{ backgroundColor: token("sidebar-accent") }}
             style={{
-              width: 20,
-              height: 20,
+              width: 22,
+              height: 22,
               borderRadius: corner(6),
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: installOpen() ? token("secondary") : "transparent",
             }}
           >
-            <Text style={{ fontSize: 14, fontWeight: 700, color: backdropAccent() }}>+</Text>
+            <Text style={{ fontSize: 16, fontWeight: 700, color: backdropAccent() }}>+</Text>
           </View>
         </View>
       </View>
@@ -168,15 +168,15 @@ export function Sidebar(props: {
         >
           <View
             style={{
-              width: 18,
-              height: 18,
-              borderRadius: corner(5),
+              width: 22,
+              height: 22,
+              borderRadius: corner(6),
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: token("secondary"),
             }}
           >
-            <Icon icon={Compass} size={14} class="text-primary" />
+            <Icon icon={Compass} size={18} class="text-primary" />
           </View>
           <Text style={{ flex: 1, fontSize: 13, fontWeight: 600, color: discoverOpen() ? token("sidebar-accent-foreground") : token("sidebar-foreground") }}>发现</Text>
           {discoverOpen() ? <View style={{ width: 3, height: 16, borderRadius: corner(2), backgroundColor: token("sidebar-accent-foreground") }} /> : null}
@@ -200,15 +200,15 @@ export function Sidebar(props: {
         >
           <View
             style={{
-              width: 18,
-              height: 18,
-              borderRadius: corner(5),
+              width: 22,
+              height: 22,
+              borderRadius: corner(6),
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: token("secondary"),
             }}
           >
-            <Icon icon={Settings} size={14} class="text-primary" />
+            <Icon icon={Settings} size={18} class="text-primary" />
           </View>
           <Text style={{ flex: 1, fontSize: 13, fontWeight: 600, color: settingsOpen() ? token("sidebar-accent-foreground") : token("sidebar-foreground") }}>设置</Text>
           {settingsOpen() ? <View style={{ width: 3, height: 16, borderRadius: corner(2), backgroundColor: token("sidebar-accent-foreground") }} /> : null}

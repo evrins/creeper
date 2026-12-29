@@ -39,6 +39,7 @@ import {
   type BadgeVariant,
   type IconSource,
 } from "shadcn-nsh";
+import { Icon } from "nsh-icon";
 import { ArrowLeft, Folder } from "nsh-icon-lucide";
 import {
   backdropInk,
@@ -305,7 +306,7 @@ export function BackButton(props: { testID?: string; accessibilityLabel?: string
       accessibilityLabel={props.accessibilityLabel ?? "返回"}
       icon={ArrowLeft}
       variant="outline"
-      size="sm"
+      size="md"
       onPress={props.onPress}
       style={shadow ? { boxShadow: shadow } : undefined}
     />
@@ -359,7 +360,9 @@ export function EmptyState(props: { testID?: string; title: string; description:
     >
       <Empty>
         <EmptyHeader>
-          <EmptyMedia variant="icon" icon={Folder} />
+          <EmptyMedia variant="icon">
+            <Icon icon={Folder} size={28} />
+          </EmptyMedia>
           <EmptyTitle>{props.title}</EmptyTitle>
           <EmptyDescription>{props.description}</EmptyDescription>
         </EmptyHeader>

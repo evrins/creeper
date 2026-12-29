@@ -173,7 +173,7 @@ export function MainContent(props: {
                 icon={Settings}
                 accessibilityLabel={`实例设置 ${game().name}`}
                 variant="ghost"
-                size="sm"
+                size="md"
                 onPress={props.onSettings}
               />
             }
