@@ -28,6 +28,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  IconButton as ShadcnIconButton,
   Input,
   Label as ShadcnLabel,
   Separator,
@@ -295,17 +296,18 @@ export function ActionButton(props: {
   );
 }
 
-/** A back button with the library's arrow icon; it goes through `Button`, so it takes the skin's face and bevel. */
+/** A back button with the library's arrow icon; it goes through `IconButton`, so it takes the skin's face and bevel. */
 export function BackButton(props: { testID?: string; accessibilityLabel?: string; onPress: () => void }) {
+  const shadow = buttonShadow();
   return (
-    <Button
+    <ShadcnIconButton
       testID={props.testID}
-      label="返回"
       accessibilityLabel={props.accessibilityLabel ?? "返回"}
       icon={ArrowLeft}
       variant="outline"
-      size="small"
+      size="sm"
       onPress={props.onPress}
+      style={shadow ? { boxShadow: shadow } : undefined}
     />
   );
 }
